@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { z } from "zod";
+import webpush from "web-push";
 import { getPrisma } from "@/lib/prisma";
 import { getVapidPublicKey } from "@/lib/web-push";
 
@@ -13,7 +14,17 @@ const bodySchema = z.object({
     auth: z.string().min(1),
   }),
   audience: z.enum(["admin", "customer"]).default("admin"),
+  sendTest: z.boolean().optional(),
 });
+
+function ensureVapidForTest() {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  const subject = process.env.VAPID_SUBJECT || "mailto:contact@paranour.ma";
+  if (!publicKey || !privateKey) return false;
+  webpush.setVapidDetails(subject, publicKey, privateKey);
+  return true;
+}
 
 export async function GET() {
   const key = getVapidPublicKey();
@@ -34,7 +45,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Subscription invalide" }, { status: 400 });
   }
 
-  const { endpoint, keys, audience } = parsed.data;
+  const { endpoint, keys, audience, sendTest } = parsed.data;
   if (audience === "admin" && token.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -56,7 +67,26 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ ok: true });
+  let testSent = false;
+  if (sendTest !== false && ensureVapidForTest()) {
+    try {
+      await webpush.sendNotification(
+        { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
+        JSON.stringify({
+          title: "paranour Studio",
+          body: "Notifications activées — vous serez alerté des nouvelles commandes.",
+          href: "/admin",
+          tag: "push-test",
+        }),
+        { TTL: 60, urgency: "high" }
+      );
+      testSent = true;
+    } catch (error) {
+      console.error("test push failed", error);
+    }
+  }
+
+  return NextResponse.json({ ok: true, testSent });
 }
 
 export async function DELETE(req: NextRequest) {

@@ -53,26 +53,27 @@ export function EnablePush({
       "serviceWorker" in navigator &&
       "PushManager" in window;
     setSupported(ok);
-    if (!ok) return;
-
-    setPermission(Notification.permission);
+    setPermission(typeof Notification !== "undefined" ? Notification.permission : "default");
     if (isIos() && !isStandalone()) {
       setNeedsInstall(true);
     }
+    if (!ok) return;
 
-    void navigator.serviceWorker.ready
+    void navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => navigator.serviceWorker.ready)
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => setSubscribed(Boolean(sub)))
       .catch(() => undefined);
   }, []);
 
   async function enable() {
-    if (!supported) {
-      toast.error("Notifications non supportées sur cet appareil");
+    if (needsInstall) {
+      toast.message("Sur iPhone : Partager → Sur l’écran d’accueil, puis rouvrez l’app et activez.");
       return;
     }
-    if (needsInstall) {
-      toast.message("Installez d’abord l’app (Partager → Sur l’écran d’accueil)");
+    if (!supported) {
+      toast.error("Notifications non supportées sur cet navigateur");
       return;
     }
 
@@ -81,7 +82,7 @@ export function EnablePush({
       const perm = await Notification.requestPermission();
       setPermission(perm);
       if (perm !== "granted") {
-        toast.error("Permission refusée");
+        toast.error("Permission refusée — autorisez les notifications dans Réglages");
         return;
       }
 
@@ -91,7 +92,7 @@ export function EnablePush({
       const keyRes = await fetch("/api/push/subscribe");
       const keyData = (await keyRes.json()) as { publicKey?: string; error?: string };
       if (!keyRes.ok || !keyData.publicKey) {
-        throw new Error(keyData.error || "Clé VAPID manquante");
+        throw new Error(keyData.error || "Clé VAPID manquante sur le serveur");
       }
 
       let sub = await reg.pushManager.getSubscription();
@@ -113,6 +114,7 @@ export function EnablePush({
           endpoint: json.endpoint,
           keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
           audience,
+          sendTest: true,
         }),
       });
       if (!res.ok) {
@@ -121,7 +123,7 @@ export function EnablePush({
       }
 
       setSubscribed(true);
-      toast.success("Notifications activées");
+      toast.success("Notifications activées — un test a été envoyé");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Impossible d’activer les notifications");
     } finally {
@@ -151,9 +153,8 @@ export function EnablePush({
     }
   }
 
-  if (!supported) return null;
-
   if (compact) {
+    if (!supported && !needsInstall) return null;
     return (
       <button
         type="button"
@@ -188,14 +189,16 @@ export function EnablePush({
           <p className="text-sm font-medium">Notifications push</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {needsInstall
-              ? "Sur iPhone : installez l’app sur l’écran d’accueil, puis activez les alertes."
-              : subscribed
-                ? "Vous recevrez les commandes et alertes stock sur cet appareil."
-                : "Recevez les nouvelles commandes même si l’onglet est fermé."}
+              ? "Sur iPhone : Partager → Sur l’écran d’accueil, puis ouvrez l’icône et activez ici."
+              : !supported
+                ? "Ce navigateur ne gère pas les notifications push."
+                : subscribed
+                  ? "Vous recevrez les nouvelles commandes sur cet appareil (même écran verrouillé)."
+                  : "Activez pour être alerté à chaque nouvelle commande."}
           </p>
           {permission === "denied" && (
             <p className="mt-1 text-xs text-destructive">
-              Permission bloquée dans le navigateur — réactivez-la dans les réglages du site.
+              Permission bloquée — réactivez-la dans les réglages du site / de l’app.
             </p>
           )}
         </div>
@@ -205,12 +208,12 @@ export function EnablePush({
           type="button"
           size="sm"
           variant={subscribed ? "outline" : "default"}
-          disabled={busy || permission === "denied"}
+          disabled={busy || permission === "denied" || (!supported && !needsInstall)}
           onClick={() => void (subscribed ? disable() : enable())}
-          className="gap-2"
+          className="w-full gap-2 sm:w-auto"
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-          {subscribed ? "Désactiver" : "Activer sur cet appareil"}
+          {subscribed ? "Désactiver" : needsInstall ? "Voir comment installer" : "Activer sur cet appareil"}
         </Button>
       </div>
     </div>

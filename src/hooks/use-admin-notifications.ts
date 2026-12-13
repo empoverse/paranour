@@ -13,35 +13,38 @@ export type AdminNotice = {
   readAt?: string | null;
 };
 
-function showDeviceNotification(notice: AdminNotice) {
+async function showDeviceNotification(notice: AdminNotice) {
   if (typeof window === "undefined" || !("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
-  if (document.visibilityState === "visible") {
-    // Still show a system banner when possible (installed PWA / desktop)
-  }
+
+  const opts: NotificationOptions = {
+    body: notice.body,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: notice.id,
+    data: { href: notice.href || "/admin" },
+  };
+
+  // iOS / installed PWA: must go through the service worker
   try {
-    const n = new Notification(notice.title, {
-      body: notice.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
-      tag: notice.id,
-      data: { href: notice.href || "/admin" },
-    });
+    const reg = await navigator.serviceWorker?.ready;
+    if (reg?.showNotification) {
+      await reg.showNotification(notice.title, opts);
+      return;
+    }
+  } catch {
+    /* fall through */
+  }
+
+  try {
+    const n = new Notification(notice.title, opts);
     n.onclick = () => {
       window.focus();
       if (notice.href) window.location.href = notice.href;
       n.close();
     };
   } catch {
-    /* Safari may require service-worker showNotification */
-    void navigator.serviceWorker?.ready.then((reg) =>
-      reg.showNotification(notice.title, {
-        body: notice.body,
-        icon: "/icons/icon-192.png",
-        tag: notice.id,
-        data: { href: notice.href || "/admin" },
-      })
-    );
+    /* ignore */
   }
 }
 
@@ -73,7 +76,7 @@ export function useAdminNotifications() {
     if (isNew) {
       setUnread((n) => n + 1);
       if (alert) {
-        showDeviceNotification(notice);
+        void showDeviceNotification(notice);
         toast(notice.title, {
           description: notice.body,
           duration: 8000,
