@@ -119,24 +119,33 @@ export async function searchBingImages(query: string): Promise<WebImageCandidate
     });
   };
 
+  const collect = (pattern: RegExp, map: (m: RegExpExecArray) => void) => {
+    pattern.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = pattern.exec(html)) !== null) {
+      map(m);
+    }
+  };
+
   // Modern Bing JSON blobs in the page
-  for (const m of html.matchAll(/"murl"\s*:\s*"([^"]+)"/g)) {
+  collect(/"murl"\s*:\s*"([^"]+)"/g, (m) => {
     push(m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""));
-  }
+  });
   // HTML-encoded fallback
-  for (const m of html.matchAll(/murl&quot;:&quot;(https?:\/\/[^&]+?)&quot;/g)) {
+  collect(/murl&quot;:&quot;(https?:\/\/[^&]+?)&quot;/g, (m) => {
     push(m[1]);
-  }
+  });
   // Pair with source page when present
-  for (const m of html.matchAll(
-    /"murl"\s*:\s*"([^"]+)"[^}]*?"purl"\s*:\s*"([^"]*)"[^}]*?"t"\s*:\s*"([^"]*)"/g
-  )) {
-    push(
-      m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""),
-      m[2].replace(/\\u002f/gi, "/").replace(/\\+/g, "") || undefined,
-      m[3].replace(/\\u0027/gi, "'").replace(/\\"/g, '"') || undefined
-    );
-  }
+  collect(
+    /"murl"\s*:\s*"([^"]+)"[^}]*?"purl"\s*:\s*"([^"]*)"[^}]*?"t"\s*:\s*"([^"]*)"/g,
+    (m) => {
+      push(
+        m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""),
+        m[2].replace(/\\u002f/gi, "/").replace(/\\+/g, "") || undefined,
+        m[3].replace(/\\u0027/gi, "'").replace(/\\"/g, '"') || undefined
+      );
+    }
+  );
 
   return softRank(items, q);
 }
