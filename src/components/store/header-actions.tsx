@@ -2,14 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/brand-logo";
 import { CartBadge } from "./cart-badge";
 
 type SessionUser = { role?: string | null };
 
 export function HeaderActions() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SessionUser | null | "loading">("loading");
 
   useEffect(() => {
@@ -27,10 +35,23 @@ export function HeaderActions() {
     };
   }, []);
 
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
   const isAdmin = user !== "loading" && user?.role === "admin";
   const accountHref = isAdmin ? "/admin" : "/signin";
   const accountLabel =
     user === "loading" ? null : user ? (isAdmin ? "Admin" : "Compte") : "Connexion";
+
+  const mobileLinks = [
+    { href: "/shop", label: "Boutique" },
+    { href: "/services", label: "Services" },
+    { href: "/contact", label: "Contact" },
+    { href: "/cart", label: "Panier" },
+    { href: "/signin", label: "Connexion" },
+    ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+  ];
 
   return (
     <div className="flex items-center gap-2">
@@ -50,7 +71,7 @@ export function HeaderActions() {
           {accountLabel}
         </Link>
       )}
-      <Sheet>
+      <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger className="rounded-full p-2 hover:bg-secondary md:hidden" aria-label="Menu">
           <Menu className="h-5 w-5" />
         </SheetTrigger>
@@ -59,12 +80,13 @@ export function HeaderActions() {
             <BrandLogo />
           </div>
           <nav className="grid gap-4 text-lg">
-            <Link href="/shop">Boutique</Link>
-            <Link href="/services">Services</Link>
-            <Link href="/contact">Contact</Link>
-            <Link href="/cart">Panier</Link>
-            <Link href="/signin">Connexion</Link>
-            {isAdmin && <Link href="/admin">Admin</Link>}
+            {mobileLinks.map((item) => (
+              <SheetClose asChild key={item.href}>
+                <Link href={item.href} onClick={() => setOpen(false)}>
+                  {item.label}
+                </Link>
+              </SheetClose>
+            ))}
           </nav>
         </SheetContent>
       </Sheet>
