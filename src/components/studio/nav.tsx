@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -236,36 +237,8 @@ export function StudioNav({
                 {[...visiblePrimary, ...visibleMore].map((item) => {
                   const active = isActive(pathname, item.href);
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setOpen(false)}
-                      aria-current={active ? "page" : undefined}
-                      className={`rounded-2xl border px-3 py-3 ${
-                        active
-                          ? "border-primary/40 bg-secondary text-foreground"
-                          : "border-border bg-card text-foreground"
-                      }`}
-                    >
-                      <item.icon className="mb-2 h-5 w-5 text-muted-foreground" />
-                      <p className="text-sm font-medium leading-none">{item.label}</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
-                    </Link>
-                  );
-                })}
-              </div>
-
-              {visibleVisuals.length > 0 && (
-              <div className="mt-5">
-                <p className="mb-2 px-1 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                  Visuels
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {visibleVisuals.map((item) => {
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    return (
+                    <SheetClose asChild key={item.href}>
                       <Link
-                        key={item.href}
                         href={item.href}
                         onClick={() => setOpen(false)}
                         aria-current={active ? "page" : undefined}
@@ -279,6 +252,36 @@ export function StudioNav({
                         <p className="text-sm font-medium leading-none">{item.label}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
                       </Link>
+                    </SheetClose>
+                  );
+                })}
+              </div>
+
+              {visibleVisuals.length > 0 && (
+              <div className="mt-5">
+                <p className="mb-2 px-1 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                  Visuels
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {visibleVisuals.map((item) => {
+                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                    return (
+                      <SheetClose asChild key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => setOpen(false)}
+                          aria-current={active ? "page" : undefined}
+                          className={`rounded-2xl border px-3 py-3 ${
+                            active
+                              ? "border-primary/40 bg-secondary text-foreground"
+                              : "border-border bg-card text-foreground"
+                          }`}
+                        >
+                          <item.icon className="mb-2 h-5 w-5 text-muted-foreground" />
+                          <p className="text-sm font-medium leading-none">{item.label}</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
+                        </Link>
+                      </SheetClose>
                     );
                   })}
                 </div>
@@ -286,14 +289,16 @@ export function StudioNav({
               )}
 
               <div className="mt-4 grid gap-1 border-t border-border pt-4">
-                <Link
-                  href="/"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
-                >
-                  <Store className="h-4 w-4" />
-                  Voir la boutique
-                </Link>
+                <SheetClose asChild>
+                  <Link
+                    href="/"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <Store className="h-4 w-4" />
+                    Voir la boutique
+                  </Link>
+                </SheetClose>
                 <SignOutButton />
               </div>
             </SheetContent>
