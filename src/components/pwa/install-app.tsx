@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { Download, Share, X } from "lucide-react";
 import { STORE } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ensureServiceWorker } from "@/lib/push/register-client";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -18,7 +18,6 @@ function isStandalone() {
   if (typeof window === "undefined") return false;
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
-    // iOS Safari
     ("standalone" in navigator && Boolean((navigator as { standalone?: boolean }).standalone))
   );
 }
@@ -26,43 +25,36 @@ function isStandalone() {
 function isIosSafari() {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
-  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const ios =
+    /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const safari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome/.test(ua);
   return ios && safari;
 }
 
 export function InstallApp() {
-  const pathname = usePathname();
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [open, setOpen] = useState(false);
   const [iosHint, setIosHint] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* ignore registration errors */
-      });
-    }
+    void ensureServiceWorker();
   }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (pathname?.startsWith("/admin")) return;
     if (isStandalone()) return;
     if (localStorage.getItem(DISMISS_KEY) === "1") return;
 
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setDeferred(e as BeforeInstallPromptEvent);
-      setOpen(true);
       setIosHint(false);
+      setOpen(true);
     };
 
     window.addEventListener("beforeinstallprompt", onPrompt);
 
-    // iOS has no beforeinstallprompt — show Add to Home Screen tip after a short delay
     let iosTimer: number | undefined;
     if (isIosSafari()) {
       iosTimer = window.setTimeout(() => {
@@ -75,7 +67,7 @@ export function InstallApp() {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       if (iosTimer) window.clearTimeout(iosTimer);
     };
-  }, [pathname]);
+  }, []);
 
   function dismiss() {
     setOpen(false);
@@ -101,7 +93,7 @@ export function InstallApp() {
     }
   }
 
-  if (!open || isStandalone() || pathname?.startsWith("/admin")) return null;
+  if (!open || isStandalone()) return null;
 
   return (
     <div

@@ -75,6 +75,7 @@ export async function POST(req: NextRequest) {
         JSON.stringify({
           title: "paranour Studio",
           body: "Notifications activées — vous serez alerté des nouvelles commandes.",
+          link: "/admin",
           href: "/admin",
           tag: "push-test",
         }),

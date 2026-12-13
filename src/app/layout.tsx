@@ -30,9 +30,10 @@ export const metadata: Metadata = {
   authors: [{ name: STORE.name }],
   robots: "index, follow",
   applicationName: STORE.name,
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: STORE.name,
   },
   formatDetection: {

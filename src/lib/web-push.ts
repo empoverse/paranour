@@ -36,10 +36,12 @@ export async function sendPushToAudience(audience: "admin" | "customer", payload
   const subs = await prisma.pushSubscription.findMany({ where: { audience } });
   if (!subs.length) return { sent: 0, removed: 0 };
 
+  const link = payload.href || "/admin";
   const body = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    href: payload.href || "/",
+    link,
+    href: link,
     tag: payload.tag || "paranour",
   });
 

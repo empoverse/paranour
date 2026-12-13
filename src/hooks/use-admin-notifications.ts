@@ -14,38 +14,13 @@ export type AdminNotice = {
 };
 
 async function showDeviceNotification(notice: AdminNotice) {
-  if (typeof window === "undefined" || !("Notification" in window)) return;
-  if (Notification.permission !== "granted") return;
-
-  const opts: NotificationOptions = {
+  const link = notice.href || "/admin";
+  const { showNotificationViaSW } = await import("@/lib/push/register-client");
+  await showNotificationViaSW(notice.title, {
     body: notice.body,
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
     tag: notice.id,
-    data: { href: notice.href || "/admin" },
-  };
-
-  // iOS / installed PWA: must go through the service worker
-  try {
-    const reg = await navigator.serviceWorker?.ready;
-    if (reg?.showNotification) {
-      await reg.showNotification(notice.title, opts);
-      return;
-    }
-  } catch {
-    /* fall through */
-  }
-
-  try {
-    const n = new Notification(notice.title, opts);
-    n.onclick = () => {
-      window.focus();
-      if (notice.href) window.location.href = notice.href;
-      n.close();
-    };
-  } catch {
-    /* ignore */
-  }
+    data: { link, href: link },
+  });
 }
 
 export function useAdminNotifications() {
@@ -53,6 +28,12 @@ export function useAdminNotifications() {
   const [unread, setUnread] = useState(0);
   const [live, setLive] = useState(false);
   const seenRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    void import("@/lib/push/register-client").then(({ ensureServiceWorker }) =>
+      ensureServiceWorker()
+    );
+  }, []);
 
   const load = useCallback(async () => {
     try {

@@ -10,10 +10,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    display_override: ["standalone", "browser"],
     orientation: "portrait-primary",
     background_color: "#f7f4ef",
     theme_color: "#2f4f44",
     lang: "fr",
+    id: "/",
     categories: ["shopping", "lifestyle", "health"],
     icons: [
       {

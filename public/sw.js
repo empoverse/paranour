@@ -1,119 +1,92 @@
-/* paranour PWA — shell cache + Web Push */
-const CACHE = "paranour-shell-v3";
-const PRECACHE = ["/", "/favicon.png", "/icons/icon-192.png", "/icons/icon-512.png"];
-
+/* paranour service worker — installable PWA + Web Push (astock-aligned) */
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data) return;
+  if (data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type !== "SHOW_NOTIFICATION") return;
+  const { title, options } = data.payload || {};
+  if (!title) return;
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-      )
-      .then(() => self.clients.claim())
+    self.registration.showNotification(title, {
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      vibrate: [80, 40, 80],
+      ...options,
+    })
   );
 });
 
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy));
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/")))
-    );
-    return;
-  }
-
-  if (
-    url.pathname.startsWith("/icons/") ||
-    url.pathname === "/favicon.png" ||
-    url.pathname.startsWith("/images/logo/")
-  ) {
-    event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-            return res;
-          })
-      )
-    );
-  }
-});
-
 self.addEventListener("push", (event) => {
-  let data = {
+  let payload = {
     title: "paranour",
     body: "Nouvelle notification",
+    link: "/admin",
     href: "/admin",
     tag: "paranour",
   };
-
   try {
     if (event.data) {
-      const parsed = event.data.json();
-      data = { ...data, ...parsed };
+      payload = { ...payload, ...event.data.json() };
     }
   } catch {
     try {
-      const text = event.data && event.data.text();
-      if (text) data.body = text;
+      payload.body = event.data?.text() || payload.body;
     } catch {
       /* keep defaults */
     }
   }
 
+  const link = payload.link || payload.href || "/admin";
+
   event.waitUntil(
-    self.registration.showNotification(data.title || "paranour", {
-      body: data.body || "",
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag || payload.id || "paranour",
+      data: { link, href: link },
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: data.tag || "paranour",
+      vibrate: [80, 40, 80],
+      requireInteraction: false,
       renotify: true,
-      data: { href: data.href || "/admin" },
-      vibrate: [120, 60, 120],
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const href = (event.notification.data && event.notification.data.href) || "/admin";
-  const targetUrl = new URL(href, self.location.origin).href;
+  const data = event.notification.data || {};
+  const link = data.link || data.href || "/admin";
+  const url = new URL(link, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+    (async () => {
+      const all = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      for (const client of all) {
+        if ("focus" in client) {
+          await client.focus();
           if ("navigate" in client) {
-            return client.navigate(targetUrl).then((c) => (c ? c.focus() : client.focus()));
+            await client.navigate(url);
+          } else {
+            client.postMessage({ type: "NAVIGATE", url });
           }
-          return client.focus();
+          return;
         }
       }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+      await self.clients.openWindow(url);
+    })()
   );
 });

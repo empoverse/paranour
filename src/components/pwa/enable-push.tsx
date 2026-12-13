@@ -5,15 +5,7 @@ import { Bell, BellOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  const output = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
-  return output;
-}
+import { ensureServiceWorker, subscribeDevicePush } from "@/lib/push/register-client";
 
 function isStandalone() {
   if (typeof window === "undefined") return false;
@@ -48,10 +40,7 @@ export function EnablePush({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const ok =
-      "Notification" in window &&
-      "serviceWorker" in navigator &&
-      "PushManager" in window;
+    const ok = "Notification" in window && "serviceWorker" in navigator;
     setSupported(ok);
     setPermission(typeof Notification !== "undefined" ? Notification.permission : "default");
     if (isIos() && !isStandalone()) {
@@ -59,10 +48,8 @@ export function EnablePush({
     }
     if (!ok) return;
 
-    void navigator.serviceWorker
-      .register("/sw.js")
-      .then(() => navigator.serviceWorker.ready)
-      .then((reg) => reg.pushManager.getSubscription())
+    void ensureServiceWorker()
+      .then((reg) => reg?.pushManager.getSubscription())
       .then((sub) => setSubscribed(Boolean(sub)))
       .catch(() => undefined);
   }, []);
@@ -72,58 +59,21 @@ export function EnablePush({
       toast.message("Sur iPhone : Partager → Sur l’écran d’accueil, puis rouvrez l’app et activez.");
       return;
     }
-    if (!supported) {
-      toast.error("Notifications non supportées sur cet navigateur");
-      return;
-    }
 
     setBusy(true);
     try {
-      const perm = await Notification.requestPermission();
-      setPermission(perm);
-      if (perm !== "granted") {
-        toast.error("Permission refusée — autorisez les notifications dans Réglages");
+      const result = await subscribeDevicePush(audience);
+      if (!result.ok) {
+        toast.error(result.error || "Impossible d’activer les notifications");
         return;
       }
-
-      await navigator.serviceWorker.register("/sw.js");
-      const reg = await navigator.serviceWorker.ready;
-
-      const keyRes = await fetch("/api/push/subscribe");
-      const keyData = (await keyRes.json()) as { publicKey?: string; error?: string };
-      if (!keyRes.ok || !keyData.publicKey) {
-        throw new Error(keyData.error || "Clé VAPID manquante sur le serveur");
-      }
-
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
-        });
-      }
-
-      const json = sub.toJSON();
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-        throw new Error("Subscription navigateur incomplète");
-      }
-      const res = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-          audience,
-          sendTest: true,
-        }),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || "Inscription impossible");
-      }
-
+      setPermission(Notification.permission);
       setSubscribed(true);
-      toast.success("Notifications activées — un test a été envoyé");
+      if (result.error) {
+        toast.message(result.error);
+      } else {
+        toast.success("Notifications activées — un test a été envoyé");
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Impossible d’activer les notifications");
     } finally {
@@ -134,8 +84,8 @@ export function EnablePush({
   async function disable() {
     setBusy(true);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
+      const reg = await ensureServiceWorker();
+      const sub = await reg?.pushManager.getSubscription();
       if (sub) {
         await fetch("/api/push/subscribe", {
           method: "DELETE",
