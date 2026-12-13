@@ -1,22 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, Package, ShoppingBag, ShieldAlert } from "lucide-react";
-import { toast } from "sonner";
+import { Bell, Package, ShoppingBag, ShieldAlert, X, Radio } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EnablePush } from "@/components/pwa/enable-push";
+import { useAdminNotifications } from "@/hooks/use-admin-notifications";
 
-type Notice = {
-  id: string;
-  type: "order" | "stock" | "sensitive";
-  title: string;
-  body: string;
-  href: string | null;
-  createdAt: string;
-  readAt?: string | null;
-};
-
-function iconFor(type: Notice["type"]) {
+function iconFor(type: "order" | "stock" | "sensitive") {
   if (type === "order") return ShoppingBag;
   if (type === "stock") return Package;
   return ShieldAlert;
@@ -33,99 +24,23 @@ function timeLabel(iso: string) {
 }
 
 export function NotificationBell() {
+  const { items, unread, live, markAllRead, markRead } = useAdminNotifications();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<Notice[]>([]);
-  const [unread, setUnread] = useState(0);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/admin/notifications", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { items?: Notice[]; unread?: number };
-      setItems(Array.isArray(data.items) ? data.items : []);
-      setUnread(typeof data.unread === "number" ? data.unread : 0);
-    } catch {
-      /* keep last known state */
-    }
-  }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    let es: EventSource | null = new EventSource("/api/admin/notifications/stream");
-    let pollId: number | null = null;
-    let stopped = false;
-
-    const onNotification = (event: Event) => {
-      try {
-        const notice = JSON.parse((event as MessageEvent).data) as Notice;
-        if (!notice?.id) return;
-        setItems((prev) => [notice, ...prev.filter((n) => n.id !== notice.id)].slice(0, 30));
-        setUnread((n) => n + 1);
-        toast(notice.title, {
-          description: notice.body,
-          action: notice.href
-            ? {
-                label: "Voir",
-                onClick: () => {
-                  window.location.href = notice.href!;
-                },
-              }
-            : undefined,
-        });
-      } catch {
-        /* ignore malformed SSE payloads */
-      }
-    };
-
-    const onHeartbeat = (event: Event) => {
-      try {
-        const data = JSON.parse((event as MessageEvent).data) as { unread?: number };
-        if (typeof data.unread === "number") setUnread(data.unread);
-      } catch {
-        /* ignore */
-      }
-    };
-
-    const startPoll = () => {
-      if (pollId != null || stopped) return;
-      pollId = window.setInterval(() => void load(), 12000);
-    };
-
-    es.addEventListener("notification", onNotification);
-    es.addEventListener("heartbeat", onHeartbeat);
-    es.onerror = () => {
-      es?.close();
-      es = null;
-      startPoll();
-    };
-
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      stopped = true;
-      es?.close();
-      if (pollId != null) window.clearInterval(pollId);
+      document.body.style.overflow = prev;
     };
-  }, [load]);
-
-  async function markAllRead() {
-    const res = await fetch("/api/admin/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ all: true }),
-    });
-    if (!res.ok) return;
-    const data = (await res.json()) as { unread: number };
-    setUnread(data.unread);
-    setItems((prev) => prev.map((n) => ({ ...n, readAt: n.readAt || new Date().toISOString() })));
-  }
+  }, [open]);
 
   return (
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(true)}
         className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border hover:bg-secondary"
         aria-label="Notifications"
       >
@@ -138,59 +53,77 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <>
-          <button
-            type="button"
-            className="fixed inset-0 z-40 cursor-default"
-            aria-label="Fermer"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <p className="text-sm font-medium">Notifications</p>
+        <div className="fixed inset-0 z-[60] flex flex-col bg-background md:inset-auto md:right-4 md:top-16 md:h-[min(36rem,calc(100dvh-5rem))] md:w-[24rem] md:overflow-hidden md:rounded-2xl md:border md:border-border md:shadow-xl">
+          <header className="flex items-center justify-between gap-3 border-b border-border px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <div>
+              <p className="text-base font-medium md:text-sm">Notifications</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Radio className={cn("h-3 w-3", live ? "text-primary" : "text-muted-foreground")} />
+                {live ? "Temps réel connecté" : "Reconnexion…"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {unread > 0 && (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => void markAllRead()}
+                >
+                  Tout lu
+                </button>
+              )}
               <button
                 type="button"
-                className="text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => void markAllRead()}
+                onClick={() => setOpen(false)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border hover:bg-secondary"
+                aria-label="Fermer"
               >
-                Tout lu
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="max-h-80 overflow-y-auto">
-              {items.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-muted-foreground">Aucune alerte.</p>
-              ) : (
-                items.map((item) => {
-                  const Icon = iconFor(item.type);
-                  return (
-                    <Link
-                      key={item.id}
-                      href={item.href || "/admin"}
-                      onClick={() => setOpen(false)}
-                      className={cn(
-                        "flex gap-3 border-b border-border px-4 py-3 hover:bg-secondary/50",
-                        !item.readAt && "bg-secondary/20"
-                      )}
-                    >
-                      <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-medium">{item.title}</span>
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
-                            {timeLabel(item.createdAt)}
-                          </span>
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">{item.body}</span>
-                      </span>
-                    </Link>
-                  );
-                })
-              )}
-            </div>
+          </header>
+
+          <div className="border-b border-border px-4 py-3">
+            <EnablePush audience="admin" />
           </div>
-        </>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {items.length === 0 ? (
+              <p className="px-4 py-16 text-center text-sm text-muted-foreground">Aucune alerte.</p>
+            ) : (
+              items.map((item) => {
+                const Icon = iconFor(item.type);
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href || "/admin"}
+                    onClick={() => {
+                      void markRead(item.id);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      "flex gap-3 border-b border-border px-4 py-4 active:bg-secondary/60",
+                      !item.readAt && "bg-secondary/25"
+                    )}
+                  >
+                    <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="text-[15px] font-medium leading-snug md:text-sm">{item.title}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {timeLabel(item.createdAt)}
+                        </span>
+                      </span>
+                      <span className="mt-1 block text-sm text-muted-foreground md:text-xs">{item.body}</span>
+                    </span>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

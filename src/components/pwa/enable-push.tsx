@@ -85,13 +85,15 @@ export function EnablePush({
         return;
       }
 
+      await navigator.serviceWorker.register("/sw.js");
+      const reg = await navigator.serviceWorker.ready;
+
       const keyRes = await fetch("/api/push/subscribe");
       const keyData = (await keyRes.json()) as { publicKey?: string; error?: string };
       if (!keyRes.ok || !keyData.publicKey) {
         throw new Error(keyData.error || "Clé VAPID manquante");
       }
 
-      const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await reg.pushManager.subscribe({
@@ -101,12 +103,15 @@ export function EnablePush({
       }
 
       const json = sub.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        throw new Error("Subscription navigateur incomplète");
+      }
       const res = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           endpoint: json.endpoint,
-          keys: json.keys,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
           audience,
         }),
       });

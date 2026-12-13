@@ -10,8 +10,9 @@ export async function notifyAdmins(input: {
   href?: string;
   meta?: Prisma.InputJsonValue;
 }) {
+  let id: string | undefined;
   try {
-    await getPrisma().adminNotification.create({
+    const created = await getPrisma().adminNotification.create({
       data: {
         type: input.type,
         title: input.title,
@@ -20,17 +21,22 @@ export async function notifyAdmins(input: {
         meta: input.meta,
       },
     });
+    id = created.id;
   } catch (error) {
     console.error("notifyAdmins failed", error);
   }
 
-  // Fire-and-forget mobile / desktop Web Push
-  void sendPushToAudience("admin", {
-    title: input.title,
-    body: input.body,
-    href: input.href || "/admin",
-    tag: `admin-${input.type}`,
-  }).catch((error) => console.error("admin push failed", error));
+  // Await push so serverless doesn't freeze the invocation before send completes
+  try {
+    await sendPushToAudience("admin", {
+      title: input.title,
+      body: input.body,
+      href: input.href || "/admin",
+      tag: id || `admin-${input.type}`,
+    });
+  } catch (error) {
+    console.error("admin push failed", error);
+  }
 }
 
 export async function notifyLowStock(products: { id: string; name: string; stock: number }[]) {

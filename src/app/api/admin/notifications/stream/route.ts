@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const encoder = new TextEncoder();
   let closed = false;
   let timer: ReturnType<typeof setInterval> | null = null;
-  let lastId: string | null = null;
+  let cursor: Date | null = null;
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -34,24 +34,34 @@ export async function GET(req: NextRequest) {
       const tick = async () => {
         try {
           const prisma = getPrisma();
-          const [latest, unread] = await Promise.all([
-            prisma.adminNotification.findFirst({ orderBy: { createdAt: "desc" } }),
-            prisma.adminNotification.count({ where: { readAt: null } }),
-          ]);
+          const unread = await prisma.adminNotification.count({ where: { readAt: null } });
 
-          if (latest && latest.id !== lastId) {
-            const isFirst = lastId === null;
-            lastId = latest.id;
-            if (!isFirst) {
-              send("notification", {
-                id: latest.id,
-                type: latest.type,
-                title: latest.title,
-                body: latest.body,
-                href: latest.href,
-                createdAt: latest.createdAt,
-              });
-            }
+          if (!cursor) {
+            const latest = await prisma.adminNotification.findFirst({
+              orderBy: { createdAt: "desc" },
+              select: { createdAt: true },
+            });
+            cursor = latest?.createdAt ?? new Date();
+            send("heartbeat", { unread, at: Date.now() });
+            return;
+          }
+
+          const fresh = await prisma.adminNotification.findMany({
+            where: { createdAt: { gt: cursor } },
+            orderBy: { createdAt: "asc" },
+            take: 20,
+          });
+
+          for (const latest of fresh) {
+            cursor = latest.createdAt;
+            send("notification", {
+              id: latest.id,
+              type: latest.type,
+              title: latest.title,
+              body: latest.body,
+              href: latest.href,
+              createdAt: latest.createdAt,
+            });
           }
 
           send("heartbeat", { unread, at: Date.now() });
@@ -63,7 +73,7 @@ export async function GET(req: NextRequest) {
       await tick();
       timer = setInterval(() => {
         void tick();
-      }, 4000);
+      }, 1500);
 
       req.signal.addEventListener("abort", () => {
         closed = true;
