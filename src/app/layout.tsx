@@ -29,16 +29,34 @@ export const metadata: Metadata = {
   keywords: ["paranour", "parapharmacie", "Tétouan", "bien-être", "e-commerce Maroc", "COD"],
   authors: [{ name: STORE.name }],
   robots: "index, follow",
+  applicationName: STORE.name,
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: STORE.name,
+  },
+  formatDetection: {
+    telephone: true,
+  },
   icons: {
-    icon: [{ url: "/favicon.png" }, { url: "/images/logo/logo.png" }],
-    apple: [{ url: "/images/logo/logo.png" }],
+    icon: [
+      { url: "/favicon.png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
   },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  maximumScale: 5,
   themeColor: "#2f4f44",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

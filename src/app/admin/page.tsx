@@ -3,6 +3,7 @@ import { getAdminStats } from "@/lib/queries";
 import { getPrisma } from "@/lib/prisma";
 import { formatDh } from "@/lib/money";
 import { ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/lib/constants";
+import { EnablePush } from "@/components/pwa/enable-push";
 
 export const metadata = { title: "Admin" };
 
@@ -26,6 +27,7 @@ export default async function AdminHome() {
   return (
     <div className="space-y-8">
       <h1 className="display text-3xl">Studio</h1>
+      <EnablePush audience="admin" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {cards.map((c) => (
           <Link key={c.label} href={c.href} className="rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-secondary">

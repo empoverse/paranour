@@ -1,6 +1,7 @@
 import { NotificationType, Prisma } from "@prisma/client";
 import { getPrisma } from "@/lib/prisma";
 import { STORE } from "@/lib/constants";
+import { sendPushToAudience } from "@/lib/web-push";
 
 export async function notifyAdmins(input: {
   type: NotificationType;
@@ -22,6 +23,14 @@ export async function notifyAdmins(input: {
   } catch (error) {
     console.error("notifyAdmins failed", error);
   }
+
+  // Fire-and-forget mobile / desktop Web Push
+  void sendPushToAudience("admin", {
+    title: input.title,
+    body: input.body,
+    href: input.href || "/admin",
+    tag: `admin-${input.type}`,
+  }).catch((error) => console.error("admin push failed", error));
 }
 
 export async function notifyLowStock(products: { id: string; name: string; stock: number }[]) {

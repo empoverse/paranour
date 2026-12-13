@@ -1,11 +1,13 @@
 "use client";
 
 import { Toaster } from "sonner";
+import { InstallApp } from "@/components/pwa/install-app";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
+      <InstallApp />
       <Toaster
         richColors
         closeButton

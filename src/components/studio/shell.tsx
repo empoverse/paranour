@@ -9,6 +9,7 @@ import { AdminTheme } from "./admin-theme";
 import Image from "next/image";
 import { STORE } from "@/lib/constants";
 import { NotificationBell } from "./notification-bell";
+import { EnablePush } from "@/components/pwa/enable-push";
 import { AiAssistant } from "./ai-assistant";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,7 @@ export function AdminShell({
           </div>
           <div className="flex items-center gap-2">
             <AiAssistant />
+            <EnablePush audience="admin" compact />
             <NotificationBell />
             <Link
               href="/"

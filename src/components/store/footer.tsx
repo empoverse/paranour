@@ -30,6 +30,10 @@ export function StoreFooter() {
           <a className="mt-3 inline-flex text-primary" href={STORE.whatsapp} target="_blank" rel="noreferrer">
             WhatsApp
           </a>
+          <p className="mt-4 text-xs">
+            Sur mobile : menu du navigateur → <span className="text-foreground">Installer l’application</span>{" "}
+            (ou Partager → Sur l’écran d’accueil sur iPhone).
+          </p>
         </div>
       </div>
       <p className="border-t py-4 text-center text-xs text-muted-foreground">
