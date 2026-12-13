@@ -3,7 +3,7 @@ export type WebImageCandidate = {
   sourceUrl: string | null;
   title: string | null;
   domain: string | null;
-  provider: "gemini" | "openverse" | "wikimedia" | "duckduckgo";
+  provider: "gemini" | "openverse" | "wikimedia" | "duckduckgo" | "bing";
   score?: number;
 };
 
@@ -74,6 +74,71 @@ async function getDuckDuckGoVqd(query: string) {
     html.match(/vqd":"([^"]+)"/) ||
     html.match(/vqd=([^&"']+)/);
   return match?.[1] || null;
+}
+
+/** Bing image search — reliable from serverless (DDG often returns empty there) */
+export async function searchBingImages(query: string): Promise<WebImageCandidate[]> {
+  const q = cleanProductName(query);
+  if (q.length < 2) return [];
+
+  const url = `https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2&first=1`;
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+      Accept: "text/html,application/xhtml+xml",
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) return [];
+
+  const html = await res.text();
+  const items: WebImageCandidate[] = [];
+  const seen = new Set<string>();
+
+  const push = (imageUrl: string, sourceUrl?: string, title?: string) => {
+    const clean = imageUrl.replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+    if (!clean.startsWith("http")) return;
+    if (/\.(svg)(\?|$)/i.test(clean)) return;
+    const key = clean.split("?")[0];
+    if (seen.has(key)) return;
+    seen.add(key);
+    let domain: string | null = null;
+    try {
+      domain = new URL(sourceUrl || clean).hostname.replace(/^www\./, "");
+    } catch {
+      domain = "bing.com";
+    }
+    items.push({
+      imageUrl: clean,
+      sourceUrl: sourceUrl || null,
+      title: title || null,
+      domain,
+      provider: "bing",
+    });
+  };
+
+  // Modern Bing JSON blobs in the page
+  for (const m of html.matchAll(/"murl"\s*:\s*"([^"]+)"/g)) {
+    push(m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""));
+  }
+  // HTML-encoded fallback
+  for (const m of html.matchAll(/murl&quot;:&quot;(https?:\/\/[^&]+?)&quot;/g)) {
+    push(m[1]);
+  }
+  // Pair with source page when present
+  for (const m of html.matchAll(
+    /"murl"\s*:\s*"([^"]+)"[^}]*?"purl"\s*:\s*"([^"]*)"[^}]*?"t"\s*:\s*"([^"]*)"/g
+  )) {
+    push(
+      m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""),
+      m[2].replace(/\\u002f/gi, "/").replace(/\\+/g, "") || undefined,
+      m[3].replace(/\\u0027/gi, "'").replace(/\\"/g, '"') || undefined
+    );
+  }
+
+  return softRank(items, q);
 }
 
 /** Google-like image results for any product string */

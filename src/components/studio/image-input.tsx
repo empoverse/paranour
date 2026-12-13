@@ -18,7 +18,7 @@ type WebCandidate = {
   sourceUrl: string | null;
   title: string | null;
   domain: string | null;
-  provider: "gemini" | "openverse" | "wikimedia" | "duckduckgo";
+  provider: "gemini" | "openverse" | "wikimedia" | "duckduckgo" | "bing";
 };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
@@ -165,17 +165,23 @@ export function ImageInput({
       const data = (await res.json()) as {
         images?: WebCandidate[];
         error?: string;
+        warnings?: string[];
       };
       if (!res.ok) throw new Error(data.error || "Recherche impossible");
       const images = data.images || [];
       if (images.length) {
         setCandidates(images);
         setWebOpen(true);
+        if (data.warnings?.length) {
+          toast.message(data.warnings.join(" · "));
+        }
       } else {
         setGoogleFallback(true);
+        toast.error("Aucune image trouvée — essayez Google Images");
       }
     } catch {
       setGoogleFallback(true);
+      toast.error("Recherche web indisponible");
     } finally {
       setWebBusy(false);
     }
