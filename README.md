@@ -1,4 +1,4 @@
-# Free eCommerce Template for Next.js - Empoverse
+# Free eCommerce Template for Next.js - Empoverse.ma
 
 The **Empoverse** project is a modern, feature-rich eCommerce platform built with **Next.js**. It is designed to provide a seamless shopping experience for users while offering powerful tools for administrators to manage products, orders, banners, categories, and more. This project is a comprehensive solution for launching and managing an online store.
 
