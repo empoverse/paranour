@@ -1,0 +1,73 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Menu, Sparkles } from "lucide-react";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { BrandLogo } from "@/components/brand-logo";
+import { CartBadge } from "./cart-badge";
+
+type SessionUser = { role?: string | null };
+
+export function HeaderActions() {
+  const [user, setUser] = useState<SessionUser | null | "loading">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/session", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((data: { user?: SessionUser | null }) => {
+        if (!cancelled) setUser(data?.user ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setUser(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isAdmin = user !== "loading" && user?.role === "admin";
+  const accountHref = isAdmin ? "/admin" : "/signin";
+  const accountLabel =
+    user === "loading" ? null : user ? (isAdmin ? "Admin" : "Compte") : "Connexion";
+
+  return (
+    <div className="flex items-center gap-2">
+      <Link
+        href="/ai-search"
+        className="hidden rounded-full p-2 text-muted-foreground hover:bg-secondary sm:block"
+        aria-label="Recherche IA"
+      >
+        <Sparkles className="h-5 w-5" />
+      </Link>
+      <CartBadge />
+      {accountLabel && (
+        <Link
+          href={accountHref}
+          className="hidden text-sm text-muted-foreground hover:text-foreground sm:block"
+        >
+          {accountLabel}
+        </Link>
+      )}
+      <Sheet>
+        <SheetTrigger className="rounded-full p-2 hover:bg-secondary md:hidden" aria-label="Menu">
+          <Menu className="h-5 w-5" />
+        </SheetTrigger>
+        <SheetContent side="right" className="w-72">
+          <div className="mb-6">
+            <BrandLogo />
+          </div>
+          <nav className="grid gap-4 text-lg">
+            <Link href="/shop">Boutique</Link>
+            <Link href="/services">Services</Link>
+            <Link href="/contact">Contact</Link>
+            <Link href="/cart">Panier</Link>
+            <Link href="/signin">Connexion</Link>
+            {isAdmin && <Link href="/admin">Admin</Link>}
+          </nav>
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

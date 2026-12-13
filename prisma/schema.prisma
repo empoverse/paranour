@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Role {
+  user
+  admin
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  preparing
+  shipped
+  delivered
+  cancelled
+}
+
+enum PaymentMethod {
+  cod
+  transfer
+}
+
+enum NotificationType {
+  order
+  stock
+  sensitive
+}
+
+model AdminNotification {
+  id        String           @id @default(cuid())
+  type      NotificationType
+  title     String
+  body      String
+  href      String?
+  meta      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([readAt, createdAt])
+  @@index([createdAt])
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String?
+  password    String
+  role        Role     @default(user)
+  active      Boolean  @default(true)
+  permissions String[] @default([])
+  image       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  orders      Order[]
+
+  @@index([role, active])
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?
+  image       String?
+  parentId    String?
+  parent      Category?  @relation("CategoryToChildren", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryToChildren")
+  level       Int        @default(1)
+  products    Product[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([parentId])
+}
+
+model Banner {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  image        String
+  desktopImage String?
+  mobileImage  String?
+  slug         String   @unique
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], name: "ProductBanners")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Promotion {
+  id           String    @id @default(cuid())
+  title        String
+  description  String?
+  image        String
+  desktopImage String?
+  mobileImage  String?
+  slug         String    @unique
+  productId    String
+  product      Product   @relation(fields: [productId], references: [id], name: "ProductPromotions")
+  hashtags     Hashtag[] @relation("PromotionHashtags")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Offer {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  image        String
+  desktopImage String?
+  mobileImage  String?
+  slug         String   @unique
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], name: "ProductOffers")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Publication {
+  id           String    @id @default(cuid())
+  title        String
+  description  String?
+  image        String
+  desktopImage String?
+  mobileImage  String?
+  slug         String    @unique
+  productId    String
+  product      Product   @relation(fields: [productId], references: [id], name: "ProductPublications")
+  hashtags     Hashtag[] @relation("PublicationHashtags")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Order {
+  id            String         @id @default(cuid())
+  userId        String?
+  total         Float
+  shippingCost  Float          @default(0)
+  status        OrderStatus    @default(pending)
+  paymentMethod PaymentMethod  @default(cod)
+  notes         String?
+  shippingId    String         @unique
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  shipping      ShippingDetail @relation(fields: [shippingId], references: [id])
+  user          User?          @relation(fields: [userId], references: [id])
+  products      OrderProduct[]
+}
+
+model OrderProduct {
+  id         String  @id @default(cuid())
+  orderId    String
+  productId  String
+  quantity   Int
+  unitPrice  Float
+  name       String
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product    Product @relation(fields: [productId], references: [id])
+}
+
+model ShippingDetail {
+  id        String @id @default(cuid())
+  fullName  String
+  address   String
+  telephone String
+  city      String
+  country   String @default("Maroc")
+  email     String
+  order     Order?
+}
+
+model Product {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  slug         String         @unique
+  description  String
+  price        Float
+  discount     Float?
+  isNew        Boolean        @default(false)
+  isPublished  Boolean        @default(true)
+  image        String?
+  stock        Int
+  sku          String?
+  categoryId   String
+  brandId      String?
+  rating       Float          @default(0)
+  properties   Json?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  orders       OrderProduct[]
+  brand        Brand?         @relation(fields: [brandId], references: [id])
+  category     Category       @relation(fields: [categoryId], references: [id])
+  images       ProductImage[]
+  reviews      Review[]
+  hashtags     Hashtag[]      @relation("ProductHashtags")
+  banners      Banner[]       @relation("ProductBanners")
+  promotions   Promotion[]    @relation("ProductPromotions")
+  offers       Offer[]        @relation("ProductOffers")
+  publications Publication[]  @relation("ProductPublications")
+
+  @@index([categoryId])
+  @@index([isPublished, createdAt])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  url       String
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String
+  image     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  content   String
+  rating    Int
+  email     String
+  fullName  String
+  productId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Hashtag {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  description  String?
+  image        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  products     Product[]      @relation("ProductHashtags")
+  publications Publication[]  @relation("PublicationHashtags")
+  promotions   Promotion[]    @relation("PromotionHashtags")
+}
+
+model Service {
+  id           String          @id @default(cuid())
+  title        String
+  details      String?
+  price        Float
+  reviews      Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  images       ServiceImage[]
+  reservations Reservation[]
+}
+
+model ServiceImage {
+  id        String  @id @default(cuid())
+  url       String
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+}
+
+model Reservation {
+  id        String   @id @default(cuid())
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id])
+  fullName  String
+  phone     String
+  validated Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

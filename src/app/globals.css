@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 42 33% 97%;
+  --foreground: 150 12% 12%;
+  --card: 40 40% 99%;
+  --card-foreground: 150 12% 12%;
+  --popover: 40 40% 99%;
+  --popover-foreground: 150 12% 12%;
+  --primary: 152 28% 28%;
+  --primary-foreground: 42 40% 97%;
+  --secondary: 40 22% 92%;
+  --secondary-foreground: 150 12% 16%;
+  --muted: 40 18% 93%;
+  --muted-foreground: 150 8% 38%;
+  --accent: 22 42% 48%;
+  --accent-foreground: 40 40% 98%;
+  --destructive: 0 72% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 40 16% 86%;
+  --input: 40 16% 86%;
+  --ring: 152 28% 28%;
+  --radius: 0.85rem;
+}
+
+.dark {
+  --background: 150 10% 7%;
+  --foreground: 40 20% 94%;
+  --card: 150 9% 10%;
+  --card-foreground: 40 20% 94%;
+  --popover: 150 9% 10%;
+  --popover-foreground: 40 20% 94%;
+  --primary: 148 24% 62%;
+  --primary-foreground: 150 20% 8%;
+  --secondary: 150 8% 16%;
+  --secondary-foreground: 40 20% 94%;
+  --muted: 150 8% 14%;
+  --muted-foreground: 40 10% 64%;
+  --accent: 22 48% 58%;
+  --accent-foreground: 150 20% 8%;
+  --destructive: 0 62% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 150 8% 18%;
+  --input: 150 8% 18%;
+  --ring: 148 24% 62%;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+.display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+html:has(.admin-root),
+html:has(.admin-root) body {
+  background: hsl(150 10% 7%);
+  color: hsl(40 20% 94%);
+}

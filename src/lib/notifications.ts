@@ -1,0 +1,38 @@
+import { NotificationType, Prisma } from "@prisma/client";
+import { getPrisma } from "@/lib/prisma";
+import { STORE } from "@/lib/constants";
+
+export async function notifyAdmins(input: {
+  type: NotificationType;
+  title: string;
+  body: string;
+  href?: string;
+  meta?: Prisma.InputJsonValue;
+}) {
+  try {
+    await getPrisma().adminNotification.create({
+      data: {
+        type: input.type,
+        title: input.title,
+        body: input.body,
+        href: input.href,
+        meta: input.meta,
+      },
+    });
+  } catch (error) {
+    console.error("notifyAdmins failed", error);
+  }
+}
+
+export async function notifyLowStock(products: { id: string; name: string; stock: number }[]) {
+  const low = products.filter((p) => p.stock <= STORE.lowStockAt);
+  for (const product of low) {
+    await notifyAdmins({
+      type: "stock",
+      title: product.stock <= 0 ? "Rupture de stock" : "Stock faible",
+      body: `${product.name} · ${product.stock} restant${product.stock === 1 ? "" : "s"}`,
+      href: "/admin/products",
+      meta: { productId: product.id, stock: product.stock },
+    });
+  }
+}
