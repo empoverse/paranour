@@ -130,7 +130,7 @@ export async function subscribeDevicePush(audience: "admin" | "customer" = "admi
     return { ok: true };
   }
 
-  const keyRes = await fetch("/api/push/subscribe");
+  const keyRes = await fetch("/api/push/vapid-public-key");
   if (!keyRes.ok) {
     return {
       ok: true,
