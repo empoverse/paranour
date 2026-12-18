@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BellRing, Package, Radio, ShieldAlert, ShoppingBag, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,8 +26,10 @@ function timeLabel(iso: string) {
 export default function AdminNotificationsPage() {
   const { items, unread, live, load, markAllRead, markRead, pushEnabled, enablePush } =
     useAdminNotifications();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    setReady(true);
     void load();
   }, [load]);
 
@@ -53,15 +55,19 @@ export default function AdminNotificationsPage() {
         )}
       </div>
 
-      {!pushEnabled ? (
-        <Button type="button" className="h-11 w-full gap-2" onClick={() => void enablePush()}>
-          <BellRing className="h-4 w-4" />
-          Activer les popups système
-        </Button>
+      {ready ? (
+        !pushEnabled ? (
+          <Button type="button" className="h-11 w-full gap-2" onClick={() => void enablePush()}>
+            <BellRing className="h-4 w-4" />
+            Activer les popups système
+          </Button>
+        ) : (
+          <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+            Push activé — les nouvelles commandes apparaissent aussi en notification mobile.
+          </p>
+        )
       ) : (
-        <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-          Push activé — les nouvelles commandes apparaissent aussi en notification mobile.
-        </p>
+        <div className="h-11" aria-hidden />
       )}
 
       <div className="overflow-hidden rounded-2xl border border-border">

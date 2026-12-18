@@ -36,7 +36,9 @@ export function ConfirmDialog({
       <DialogContent className="dark">
         <DialogHeader>
           <DialogTitle className="display text-2xl font-normal">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription asChild>
+            <div>{description}</div>
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={loading} onClick={() => onOpenChange(false)}>

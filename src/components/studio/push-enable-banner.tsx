@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,14 @@ import { useAdminNotifications } from "@/hooks/use-admin-notifications";
 export function PushEnableBanner() {
   const pathname = usePathname();
   const { pushEnabled, enablePush, live } = useAdminNotifications();
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setReady(true);
+  }, []);
+
+  // Avoid SSR/client mismatch (Notification.permission is browser-only)
+  if (!ready) return null;
   if (pushEnabled || pathname.startsWith("/admin/notifications")) return null;
 
   return (

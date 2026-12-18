@@ -3,10 +3,11 @@ import { getToken } from "next-auth/jwt";
 import { put } from "@vercel/blob";
 import { fetchRemoteImage } from "@/lib/remote-image";
 import { removeWhiteBackgroundServer } from "@/lib/remove-white-bg.server";
+import { isStudioRole } from "@/lib/permissions";
 
 export async function POST(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  if (!token?.id || token.role !== "admin" || token.active === false) {
+  if (!token?.id || !isStudioRole(token.role as string) || token.active === false) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const file = await fetchRemoteImage(imageUrl);
+    const file = await fetchRemoteImage(imageUrl, body.sourceUrl);
     const removeBg = body.removeWhiteBg !== false;
     let uploadBody: Buffer | File = file;
     let contentType = file.type || "image/jpeg";

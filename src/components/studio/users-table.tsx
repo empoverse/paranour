@@ -1,15 +1,21 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { Pencil, Shield, UserRound } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Briefcase, Pencil, Shield, UserRound } from "lucide-react";
 import { deleteUser } from "@/lib/actions/admin";
-import { ADMIN_PERMISSIONS, ROLE_LABEL } from "@/lib/permissions";
-import { DataTable, RowActions, TableToolbar, Td } from "@/components/studio/data-table";
+import { ADMIN_PERMISSIONS, isStudioRole, ROLE_LABEL } from "@/lib/permissions";
+import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { UserForm, type UserFormValue } from "@/components/studio/user-form";
-import { DeleteButton } from "@/components/studio/delete-button";
-import { Button } from "@/components/ui/button";
+import {
+  BulkDeleteBar,
+  RowCheckbox,
+  runBulkDelete,
+  selectableRowClass,
+} from "@/components/studio/selection";
+import { RowActionsMenu } from "@/components/studio/row-actions-menu";
+import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
 import { cn } from "@/lib/utils";
 
@@ -19,12 +25,18 @@ type Row = UserFormValue & {
 };
 
 function permissionSummary(role: string, permissions: string[]) {
-  if (role !== "admin") return "—";
+  if (!isStudioRole(role)) return "—";
   if (permissions.length === 0 || permissions.includes("all")) return "Accès complet";
   const labels = ADMIN_PERMISSIONS.filter((p) => permissions.includes(p.key) && p.key !== "all").map(
     (p) => p.label
   );
   return labels.length ? labels.join(", ") : "Accès complet";
+}
+
+function RoleIcon({ role }: { role: string }) {
+  if (role === "admin") return <Shield className="h-4 w-4" />;
+  if (role === "commercial") return <Briefcase className="h-4 w-4" />;
+  return <UserRound className="h-4 w-4" />;
 }
 
 export function UsersTable({
@@ -50,6 +62,11 @@ export function UsersTable({
   }, []);
 
   const table = useTableQuery({ data: users, searchFn, filterFn, pageSize: 10 });
+  const pageIds = useMemo(
+    () => table.rows.filter((r) => r.id !== currentUserId).map((r) => r.id),
+    [table.rows, currentUserId]
+  );
+  const selection = useRowSelection(pageIds);
 
   return (
     <div>
@@ -75,8 +92,9 @@ export function UsersTable({
             value: table.filters.role || "",
             onChange: (v) => table.setFilter("role", v),
             options: [
-              { value: "admin", label: "Admin" },
-              { value: "user", label: "Client" },
+              { value: "admin", label: ROLE_LABEL.admin },
+              { value: "commercial", label: ROLE_LABEL.commercial },
+              { value: "user", label: ROLE_LABEL.user },
             ],
           },
           {
@@ -91,24 +109,48 @@ export function UsersTable({
           },
         ]}
       />
-      <DataTable columns={["Compte", "Rôle", "Permissions", "Commandes", ""]} empty="Aucun utilisateur.">
+      <BulkDeleteBar
+        selectedIds={selection.selectedIds}
+        onClear={selection.clear}
+        noun="compte"
+        title="Supprimer les comptes ?"
+        onDelete={(ids) =>
+          runBulkDelete(
+            ids.filter((id) => id !== currentUserId),
+            deleteUser
+          )
+        }
+      />
+      <DataTable
+        columns={["Compte", "Rôle", "Permissions", "Commandes", ""]}
+        empty="Aucun utilisateur."
+        selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
+      >
         {table.rows.map((u) => {
           const isSelf = u.id === currentUserId;
+          const selected = selection.isSelected(u.id);
           return (
-            <tr key={u.id} className="hover:bg-secondary/30">
+            <tr key={u.id} className={selectableRowClass(selected)}>
+              <Td className="w-12 px-3">
+                {!isSelf ? (
+                  <RowCheckbox
+                    checked={selected}
+                    onChange={() => selection.toggle(u.id)}
+                    label={`Sélectionner ${u.email}`}
+                  />
+                ) : null}
+              </Td>
               <Td>
                 <div className="flex items-center gap-3">
                   <span
                     className={cn(
                       "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                      u.role === "admin" ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"
+                      isStudioRole(u.role)
+                        ? "bg-primary/15 text-primary"
+                        : "bg-secondary text-muted-foreground"
                     )}
                   >
-                    {u.role === "admin" ? (
-                      <Shield className="h-4 w-4" />
-                    ) : (
-                      <UserRound className="h-4 w-4" />
-                    )}
+                    <RoleIcon role={u.role} />
                   </span>
                   <div className="min-w-0">
                     <p className="truncate font-medium">
@@ -138,31 +180,33 @@ export function UsersTable({
               </Td>
               <Td>{u._count.orders}</Td>
               <Td>
-                <RowActions>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setEditing(u);
-                      setOpen(true);
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Éditer
-                  </Button>
-                  {!isSelf && (
-                    <DeleteButton
-                      title="Supprimer le compte ?"
-                      description={
-                        u._count.orders > 0
-                          ? `${u.email} a des commandes — le compte sera désactivé.`
-                          : `${u.email} sera définitivement supprimé.`
-                      }
-                      onDelete={deleteUser.bind(null, u.id)}
-                    />
-                  )}
-                </RowActions>
+                <RowActionsMenu
+                  items={[
+                    {
+                      type: "button",
+                      label: "Éditer",
+                      icon: Pencil,
+                      onSelect: () => {
+                        setEditing(u);
+                        setOpen(true);
+                      },
+                    },
+                    ...(isSelf
+                      ? []
+                      : [
+                          { type: "separator" as const },
+                          {
+                            type: "delete" as const,
+                            title: "Supprimer le compte ?",
+                            description:
+                              u._count.orders > 0
+                                ? `${u.email} a des commandes — le compte sera désactivé.`
+                                : `${u.email} sera définitivement supprimé.`,
+                            onDelete: () => deleteUser(u.id),
+                          },
+                        ]),
+                  ]}
+                />
               </Td>
             </tr>
           );

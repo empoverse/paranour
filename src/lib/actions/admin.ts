@@ -6,11 +6,12 @@ import bcrypt from "bcryptjs";
 import { getPrisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/lib/session";
 import { deleteBlob, uploadPublicImage } from "@/lib/blob";
-import { OrderStatus, Role } from "@prisma/client";
+import { OrderStatus, PaymentMethod, Role } from "@prisma/client";
 import { notifyAdmins, notifyLowStock } from "@/lib/notifications";
 import { ORDER_STATUS_LABEL, STORE } from "@/lib/constants";
-import { normalizePermissions, ROLE_LABEL } from "@/lib/permissions";
+import { isStudioRole, normalizePermissions, ROLE_LABEL } from "@/lib/permissions";
 import { revalidateServices, revalidateStorefront } from "@/lib/cache-tags";
+import { shippingCost, unitPrice, formatDh } from "@/lib/money";
 
 async function uniqueSlug(base: string) {
   const prisma = getPrisma();
@@ -58,10 +59,9 @@ export async function saveProduct(formData: FormData) {
 
   const category = await prisma.category.findUnique({
     where: { id: categoryId },
-    include: { children: true },
   });
-  if (!category || category.children.length > 0) {
-    throw new Error("Choisissez une catégorie feuille");
+  if (!category) {
+    throw new Error("Catégorie introuvable");
   }
 
   const files = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
@@ -190,7 +190,7 @@ export async function deleteProduct(id: string) {
 }
 
 export async function updateOrderStatus(orderId: string, status: OrderStatus) {
-  await requireAdmin();
+  await requirePermission("orders");
   const previous = await getPrisma().order.findUnique({
     where: { id: orderId },
     include: { shipping: true },
@@ -205,6 +205,177 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
       meta: { orderId, from: previous.status, to: status },
     });
   }
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/orders/${orderId}`);
+}
+
+function parseOrderLines(formData: FormData) {
+  const productIds = formData.getAll("lineProductId").map(String);
+  const quantities = formData.getAll("lineQuantity").map((v) => Number(v));
+  const lines: { productId: string; quantity: number }[] = [];
+  for (let i = 0; i < productIds.length; i++) {
+    const productId = productIds[i]?.trim();
+    const quantity = quantities[i];
+    if (!productId) continue;
+    if (!Number.isFinite(quantity) || quantity < 1) {
+      throw new Error("Quantité invalide");
+    }
+    lines.push({ productId, quantity: Math.floor(quantity) });
+  }
+  if (!lines.length) throw new Error("Ajoutez au moins un produit");
+  return lines;
+}
+
+export async function saveOrder(formData: FormData) {
+  await requirePermission("orders");
+  const prisma = getPrisma();
+
+  const id = String(formData.get("id") || "");
+  const fullName = String(formData.get("fullName") || "").trim();
+  const address = String(formData.get("address") || "").trim();
+  const telephone = String(formData.get("telephone") || "").trim();
+  const city = String(formData.get("city") || "").trim();
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const notes = String(formData.get("notes") || "").trim() || null;
+  const statusRaw = String(formData.get("status") || "pending");
+  const paymentRaw = String(formData.get("paymentMethod") || "cod");
+  const userId = String(formData.get("userId") || "") || null;
+
+  const status = Object.keys(ORDER_STATUS_LABEL).includes(statusRaw)
+    ? (statusRaw as OrderStatus)
+    : ("pending" as OrderStatus);
+  const paymentMethod =
+    paymentRaw === "transfer" ? ("transfer" as PaymentMethod) : ("cod" as PaymentMethod);
+
+  if (fullName.length < 3) throw new Error("Nom client incomplet");
+  if (!address) throw new Error("Adresse requise");
+  if (!/^[+\d\s-]{8,}$/.test(telephone)) throw new Error("Téléphone invalide");
+  if (!city) throw new Error("Ville requise");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Email invalide");
+
+  const lines = parseOrderLines(formData);
+  const productIds = Array.from(new Set(lines.map((l) => l.productId)));
+  const products = await prisma.product.findMany({
+    where: { id: { in: productIds } },
+  });
+  if (products.length !== productIds.length) {
+    throw new Error("Un produit est introuvable");
+  }
+
+  let subtotal = 0;
+  const items = lines.map((line) => {
+    const product = products.find((p) => p.id === line.productId)!;
+    const price = unitPrice(product.price, product.discount);
+    subtotal += price * line.quantity;
+    return {
+      productId: product.id,
+      quantity: line.quantity,
+      unitPrice: price,
+      name: product.name,
+    };
+  });
+  const ship = shippingCost(subtotal);
+  const total = subtotal + ship;
+
+  if (userId) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new Error("Client introuvable");
+  }
+
+  if (id) {
+    const current = await prisma.order.findUnique({
+      where: { id },
+      include: { shipping: true, products: true },
+    });
+    if (!current) throw new Error("Commande introuvable");
+
+    await prisma.$transaction(async (tx) => {
+      await tx.orderProduct.deleteMany({ where: { orderId: id } });
+      await tx.shippingDetail.update({
+        where: { id: current.shippingId },
+        data: { fullName, address, telephone, city, email, country: "Maroc" },
+      });
+      await tx.order.update({
+        where: { id },
+        data: {
+          total,
+          shippingCost: ship,
+          status,
+          paymentMethod,
+          notes,
+          userId,
+          products: { create: items },
+        },
+      });
+    });
+
+    await notifyAdmins({
+      type: "sensitive",
+      title: "Commande mise à jour",
+      body: `${fullName} · ${formatDh(total)} · ${ORDER_STATUS_LABEL[status] ?? status}`,
+      href: `/admin/orders/${id}`,
+      meta: { orderId: id },
+    });
+  } else {
+    const created = await prisma.order.create({
+      data: {
+        total,
+        shippingCost: ship,
+        status,
+        paymentMethod,
+        notes,
+        ...(userId ? { user: { connect: { id: userId } } } : {}),
+        shipping: {
+          create: {
+            fullName,
+            address,
+            telephone,
+            city,
+            country: "Maroc",
+            email,
+          },
+        },
+        products: { create: items },
+      },
+    });
+
+    await notifyAdmins({
+      type: "order",
+      title: "Commande créée (Studio)",
+      body: `${fullName} · ${city} · ${formatDh(total)}`,
+      href: `/admin/orders/${created.id}`,
+      meta: { orderId: created.id },
+    });
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/orders");
+  if (id) revalidatePath(`/admin/orders/${id}`);
+}
+
+export async function deleteOrder(id: string) {
+  await requirePermission("orders");
+  const prisma = getPrisma();
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: { shipping: true },
+  });
+  if (!order) return;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.order.delete({ where: { id } });
+    await tx.shippingDetail.delete({ where: { id: order.shippingId } }).catch(() => null);
+  });
+
+  await notifyAdmins({
+    type: "sensitive",
+    title: "Commande supprimée",
+    body: `${order.shipping.fullName} · ${formatDh(order.total)}`,
+    href: "/admin/orders",
+    meta: { orderId: id },
+  });
+
+  revalidatePath("/admin");
   revalidatePath("/admin/orders");
 }
 
@@ -563,7 +734,10 @@ export async function saveUser(formData: FormData) {
     .trim();
   const name = String(formData.get("name") || "").trim() || null;
   const roleRaw = String(formData.get("role") || "user");
-  const role: Role = roleRaw === "admin" ? "admin" : "user";
+  const role: Role =
+    roleRaw === "admin" || roleRaw === "commercial" || roleRaw === "user"
+      ? roleRaw
+      : "user";
   const active = formData.get("active") === "on";
   const password = String(formData.get("password") || "");
   let permissions = normalizePermissions(
@@ -571,8 +745,8 @@ export async function saveUser(formData: FormData) {
   );
 
   if (!email || !email.includes("@")) throw new Error("Email invalide");
-  if (role === "admin" && permissions.length === 0) {
-    permissions = ["all"];
+  if (isStudioRole(role) && permissions.length === 0) {
+    permissions = role === "commercial" ? ["orders", "products"] : ["all"];
   }
   if (role === "user") {
     permissions = [];
@@ -588,7 +762,9 @@ export async function saveUser(formData: FormData) {
     if (!current) throw new Error("Utilisateur introuvable");
 
     if (current.id === session.user.id) {
-      if (role !== "admin") throw new Error("Vous ne pouvez pas retirer votre rôle admin");
+      if (!isStudioRole(role)) {
+        throw new Error("Vous ne pouvez pas retirer votre accès Studio");
+      }
       if (!active) throw new Error("Vous ne pouvez pas désactiver votre propre compte");
     }
 
@@ -613,7 +789,7 @@ export async function saveUser(formData: FormData) {
       name,
       role,
       active,
-      permissions: role === "admin" ? permissions : [],
+      permissions: isStudioRole(role) ? permissions : [],
     };
 
     if (password) {
@@ -638,7 +814,7 @@ export async function saveUser(formData: FormData) {
         name,
         role,
         active,
-        permissions: role === "admin" ? permissions : [],
+        permissions: isStudioRole(role) ? permissions : [],
         password: await bcrypt.hash(password, 10),
       },
     });

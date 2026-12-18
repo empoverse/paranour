@@ -10,10 +10,18 @@ export const ADMIN_PERMISSIONS = [
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number]["key"];
 
+export const STUDIO_ROLES = ["admin", "commercial"] as const;
+export type StudioRole = (typeof STUDIO_ROLES)[number];
+
 export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
+  commercial: "Commercial",
   user: "Client",
 };
+
+export function isStudioRole(role?: string | null): role is StudioRole {
+  return role === "admin" || role === "commercial";
+}
 
 export function normalizePermissions(raw: string[]): AdminPermission[] {
   const allowed = new Set(ADMIN_PERMISSIONS.map((p) => p.key));
@@ -26,7 +34,7 @@ export function hasPermission(
   user: { role?: string | null; permissions?: string[] | null },
   permission: AdminPermission
 ) {
-  if (user.role !== "admin") return false;
+  if (!isStudioRole(user.role)) return false;
   const perms = user.permissions ?? [];
   if (perms.length === 0 || perms.includes("all")) return true;
   if (permission === "all") return false;

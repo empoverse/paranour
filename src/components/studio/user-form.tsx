@@ -4,14 +4,16 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { saveUser } from "@/lib/actions/admin";
-import { ADMIN_PERMISSIONS } from "@/lib/permissions";
+import { ADMIN_PERMISSIONS, isStudioRole, ROLE_LABEL } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
+
+export type UserRole = "user" | "admin" | "commercial";
 
 export type UserFormValue = {
   id: string;
   email: string;
   name: string | null;
-  role: "user" | "admin";
+  role: UserRole;
   active: boolean;
   permissions: string[];
 };
@@ -24,8 +26,9 @@ export function UserForm({
   onSuccess?: () => void;
 }) {
   const [pending, start] = useTransition();
-  const [role, setRole] = useState<"user" | "admin">(user?.role || "user");
+  const [role, setRole] = useState<UserRole>(user?.role || "user");
   const router = useRouter();
+  const showPermissions = isStudioRole(role);
 
   return (
     <form
@@ -87,11 +90,12 @@ export function UserForm({
           <select
             name="role"
             value={role}
-            onChange={(e) => setRole(e.target.value as "user" | "admin")}
+            onChange={(e) => setRole(e.target.value as UserRole)}
             className="h-11 rounded-xl border border-border bg-card px-3"
           >
-            <option value="user">Client</option>
-            <option value="admin">Admin Studio</option>
+            <option value="user">{ROLE_LABEL.user}</option>
+            <option value="commercial">{ROLE_LABEL.commercial}</option>
+            <option value="admin">{ROLE_LABEL.admin} Studio</option>
           </select>
         </label>
 
@@ -106,34 +110,42 @@ export function UserForm({
         </label>
       </div>
 
-      {role === "admin" && (
+      {showPermissions && (
         <fieldset className="rounded-2xl border border-border p-3">
           <legend className="px-1 text-xs text-muted-foreground">Permissions Studio</legend>
           <div className="mt-1 grid gap-2">
-            {ADMIN_PERMISSIONS.map((perm) => (
-              <label
-                key={perm.key}
-                className="flex items-start gap-2 rounded-xl px-2 py-1.5 hover:bg-secondary/50"
-              >
-                <input
-                  type="checkbox"
-                  name="permissions"
-                  value={perm.key}
-                  defaultChecked={
-                    user?.permissions?.includes(perm.key) ||
-                    (!user && perm.key === "all") ||
-                    (user?.role === "admin" &&
-                      (user.permissions.length === 0 || user.permissions.includes("all")) &&
-                      perm.key === "all")
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-border"
-                />
-                <span>
-                  <span className="block text-sm font-medium">{perm.label}</span>
-                  <span className="block text-[11px] text-muted-foreground">{perm.hint}</span>
-                </span>
-              </label>
-            ))}
+            {ADMIN_PERMISSIONS.map((perm) => {
+              const defaultStudio =
+                user && isStudioRole(user.role)
+                  ? user.permissions.length === 0 || user.permissions.includes("all")
+                  : !user;
+              const commercialDefault =
+                !user && role === "commercial" && (perm.key === "orders" || perm.key === "products");
+              const adminDefault = !user && role === "admin" && perm.key === "all";
+              return (
+                <label
+                  key={perm.key}
+                  className="flex items-start gap-2 rounded-xl px-2 py-1.5 hover:bg-secondary/50"
+                >
+                  <input
+                    type="checkbox"
+                    name="permissions"
+                    value={perm.key}
+                    defaultChecked={
+                      user?.permissions?.includes(perm.key) ||
+                      commercialDefault ||
+                      adminDefault ||
+                      (defaultStudio && user && perm.key === "all")
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-border"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium">{perm.label}</span>
+                    <span className="block text-[11px] text-muted-foreground">{perm.hint}</span>
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </fieldset>
       )}

@@ -3,7 +3,9 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getToken } from "next-auth/jwt";
 import { getPrisma } from "@/lib/prisma";
-import { categoryPath, getGeminiModel, matchByName } from "@/lib/ai";
+import { getGeminiModel, matchByName } from "@/lib/ai";
+import { categoryPath } from "@/lib/categories";
+import { isStudioRole } from "@/lib/permissions";
 import { STORE } from "@/lib/constants";
 
 const ProductAiSchema = z.object({
@@ -12,11 +14,11 @@ const ProductAiSchema = z.object({
   categoryId: z
     .string()
     .nullable()
-    .describe("ID exact d'une catégorie feuille de la liste, ou null si aucune ne convient"),
+    .describe("ID exact d'une catégorie de la liste (niveau 1, 2 ou 3), ou null si aucune ne convient"),
   categoryName: z
     .string()
     .nullable()
-    .describe("Nom de la catégorie feuille choisie (pour contrôle), ou null"),
+    .describe("Nom de la catégorie choisie (pour contrôle), ou null"),
   brandId: z
     .string()
     .nullable()
@@ -31,7 +33,7 @@ const ProductAiSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  if (!token?.id || token.role !== "admin" || token.active === false) {
+  if (!token?.id || !isStudioRole(token.role as string) || token.active === false) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -61,7 +63,6 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
-  const leaves = categories.filter((c) => c.children.length === 0);
   const allForPath = categories.map(({ id, name: n, parentId }) => ({ id, name: n, parentId }));
 
   try {
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
 Tu aides à rédiger des fiches produit en français, ton premium et concret.
 Règles strictes:
 - Ne propose JAMAIS de prix ni de stock.
-- Détecte la catégorie la plus pertinente UNIQUEMENT parmi les feuilles listées (categoryId = id exact).
+- Détecte la catégorie la plus pertinente parmi TOUTES les catégories listées (niveau 1, 2 ou 3 ; categoryId = id exact). Préfère le niveau le plus précis possible.
 - Détecte la marque si le nom produit ou le contexte l'indique clairement.
   - Si la marque existe dans la liste: brandId = id exact.
   - Sinon brandId = null mais brandName = nom détecté.
@@ -82,9 +83,9 @@ Règles strictes:
       prompt: `Produit: ${name}
 ${body.hint ? `Consignes admin: ${body.hint}` : ""}
 
-Catégories feuilles (id | chemin):
+Catégories (id | chemin):
 ${
-  leaves
+  categories
     .map((c) => `- ${c.id} | ${categoryPath(allForPath, c.id)}`)
     .join("\n") || "(aucune)"
 }
@@ -100,11 +101,11 @@ Remplis description, sku, categoryId, categoryName, brandId, brandName, isNew, i
     }
 
     let categoryId =
-      output.categoryId && leaves.some((c) => c.id === output.categoryId)
+      output.categoryId && categories.some((c) => c.id === output.categoryId)
         ? output.categoryId
         : null;
     if (!categoryId) {
-      categoryId = matchByName(leaves, output.categoryName);
+      categoryId = matchByName(categories, output.categoryName);
     }
 
     let brandId =

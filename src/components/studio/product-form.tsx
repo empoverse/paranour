@@ -6,11 +6,18 @@ import { ImageIcon, Sparkles, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { saveProduct } from "@/lib/actions/admin";
 import { Button } from "@/components/ui/button";
+import { CategoryCascade } from "@/components/studio/category-cascade";
 import { ImageInput, type ExistingImage } from "@/components/studio/image-input";
 import { HashtagPicker, type HashtagOption } from "@/components/studio/hashtag-picker";
 import { cn } from "@/lib/utils";
 
-type Category = { id: string; name: string; parentId: string | null; children: { id: string }[] };
+type Category = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  level?: number;
+  children: { id: string }[];
+};
 type Brand = { id: string; name: string };
 export type ProductFormValue = {
   id: string;
@@ -43,7 +50,6 @@ export function ProductForm({
   hashtags: HashtagOption[];
   onSuccess?: () => void;
 }) {
-  const leaves = categories.filter((c) => c.children.length === 0);
   const [pending, start] = useTransition();
   const [aiPending, setAiPending] = useState(false);
   const [tab, setTab] = useState<Tab>("details");
@@ -219,20 +225,12 @@ export function ProductForm({
             className="h-11 rounded-xl border border-border bg-card px-3"
           />
         </div>
-        <select
-          name="categoryId"
+        <CategoryCascade
+          categories={categories}
           value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
+          onChange={setCategoryId}
           required
-          className="h-11 rounded-xl border border-border bg-card px-3"
-        >
-          <option value="">Catégorie</option>
-          {leaves.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        />
         <select
           name="brandId"
           value={brandId}

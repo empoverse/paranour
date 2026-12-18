@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { deleteHashtag } from "@/lib/actions/admin";
-import { DataTable, RowActions, TableToolbar, Td } from "@/components/studio/data-table";
+import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { HashtagForm, type HashtagFormValue } from "@/components/studio/hashtag-form";
-import { DeleteButton } from "@/components/studio/delete-button";
-import { Button } from "@/components/ui/button";
+import {
+  BulkDeleteBar,
+  RowCheckbox,
+  runBulkDelete,
+  selectableRowClass,
+} from "@/components/studio/selection";
+import { RowActionsMenu } from "@/components/studio/row-actions-menu";
+import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
 
 type Row = HashtagFormValue & {
@@ -32,6 +38,8 @@ export function HashtagsTable({ hashtags }: { hashtags: Row[] }) {
   }, []);
 
   const table = useTableQuery({ data: hashtags, searchFn, filterFn, pageSize: 10 });
+  const pageIds = useMemo(() => table.rows.map((r) => r.id), [table.rows]);
+  const selection = useRowSelection(pageIds);
 
   return (
     <div>
@@ -62,43 +70,65 @@ export function HashtagsTable({ hashtags }: { hashtags: Row[] }) {
           },
         ]}
       />
-      <DataTable columns={["Tag", "Produits", "Promos", "Pubs", ""]} empty="Aucun hashtag.">
-        {table.rows.map((tag) => (
-          <tr key={tag.id} className="hover:bg-secondary/30">
-            <Td>
-              <div>
-                <p className="font-medium">#{tag.name}</p>
-                {tag.description && (
-                  <p className="truncate text-[11px] text-muted-foreground">{tag.description}</p>
-                )}
-              </div>
-            </Td>
-            <Td>{tag._count.products}</Td>
-            <Td>{tag._count.promotions}</Td>
-            <Td>{tag._count.publications}</Td>
-            <Td>
-              <RowActions>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setEditing(tag);
-                    setOpen(true);
-                  }}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Éditer
-                </Button>
-                <DeleteButton
-                  title="Supprimer le hashtag ?"
-                  description={`#${tag.name} sera détaché des contenus liés.`}
-                  onDelete={deleteHashtag.bind(null, tag.id)}
+      <BulkDeleteBar
+        selectedIds={selection.selectedIds}
+        onClear={selection.clear}
+        noun="hashtag"
+        title="Supprimer les hashtags ?"
+        onDelete={(ids) => runBulkDelete(ids, deleteHashtag)}
+      />
+      <DataTable
+        columns={["Tag", "Produits", "Promos", "Pubs", ""]}
+        empty="Aucun hashtag."
+        selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
+      >
+        {table.rows.map((tag) => {
+          const selected = selection.isSelected(tag.id);
+          return (
+            <tr key={tag.id} className={selectableRowClass(selected)}>
+              <Td className="w-12 px-3">
+                <RowCheckbox
+                  checked={selected}
+                  onChange={() => selection.toggle(tag.id)}
+                  label={`Sélectionner #${tag.name}`}
                 />
-              </RowActions>
-            </Td>
-          </tr>
-        ))}
+              </Td>
+              <Td>
+                <div>
+                  <p className="font-medium">#{tag.name}</p>
+                  {tag.description && (
+                    <p className="truncate text-[11px] text-muted-foreground">{tag.description}</p>
+                  )}
+                </div>
+              </Td>
+              <Td>{tag._count.products}</Td>
+              <Td>{tag._count.promotions}</Td>
+              <Td>{tag._count.publications}</Td>
+              <Td>
+                <RowActionsMenu
+                  items={[
+                    {
+                      type: "button",
+                      label: "Éditer",
+                      icon: Pencil,
+                      onSelect: () => {
+                        setEditing(tag);
+                        setOpen(true);
+                      },
+                    },
+                    { type: "separator" },
+                    {
+                      type: "delete",
+                      title: "Supprimer le hashtag ?",
+                      description: `#${tag.name} sera détaché des contenus liés.`,
+                      onDelete: () => deleteHashtag(tag.id),
+                    },
+                  ]}
+                />
+              </Td>
+            </tr>
+          );
+        })}
       </DataTable>
       <TablePagination
         page={table.page}

@@ -93,7 +93,8 @@ export function InstallApp() {
     }
   }
 
-  if (!open || isStandalone()) return null;
+  // Avoid calling browser-only helpers during SSR / first paint
+  if (!open) return null;
 
   return (
     <div

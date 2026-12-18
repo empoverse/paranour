@@ -63,8 +63,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${outfit.variable} ${fraunces.variable}`}>
-      <body className="min-h-dvh font-sans">
+    <html
+      lang="fr"
+      className={`${outfit.variable} ${fraunces.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-dvh font-sans" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

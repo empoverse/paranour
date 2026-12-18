@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { getPrisma } from "@/lib/prisma";
+import { isStudioRole } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,7 +11,7 @@ async function requireAdmin(req: NextRequest) {
     req,
     secret: process.env.NEXTAUTH_SECRET,
   });
-  if (!token?.id || token.role !== "admin") return null;
+  if (!token?.id || !isStudioRole(token.role as string)) return null;
   return token;
 }
 

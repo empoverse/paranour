@@ -1,5 +1,7 @@
 import { google } from "@ai-sdk/google";
 
+export { categoryPath } from "@/lib/categories";
+
 export function getGeminiModel(kind: "text" | "image" = "text") {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) {
@@ -10,24 +12,6 @@ export function getGeminiModel(kind: "text" | "image" = "text") {
       ? process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image"
       : process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   return google(modelId);
-}
-
-export function categoryPath(
-  categories: { id: string; name: string; parentId: string | null }[],
-  id: string
-) {
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  const parts: string[] = [];
-  let cur: string | null = id;
-  const seen = new Set<string>();
-  while (cur && !seen.has(cur)) {
-    seen.add(cur);
-    const node = byId.get(cur);
-    if (!node) break;
-    parts.unshift(node.name);
-    cur = node.parentId;
-  }
-  return parts.join(" › ");
 }
 
 export function matchByName<T extends { id: string; name: string }>(

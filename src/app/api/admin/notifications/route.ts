@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { getPrisma } from "@/lib/prisma";
+import { isStudioRole } from "@/lib/permissions";
 
 async function requireAdminRequest(req: NextRequest) {
   const token = await getToken({
     req,
     secret: process.env.NEXTAUTH_SECRET,
   });
-  if (!token?.id || token.role !== "admin") return null;
+  if (!token?.id || !isStudioRole(token.role as string)) return null;
   return token;
 }
 

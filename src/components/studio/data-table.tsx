@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectAllCheckbox } from "@/components/studio/selection";
 import { cn } from "@/lib/utils";
 
 export function TableToolbar({
@@ -19,16 +20,18 @@ export function TableToolbar({
     <div className="mb-5 flex items-end justify-between gap-3">
       <div>
         <h1 className="display text-3xl">{title}</h1>
-        {typeof count === "number" && (
-          <p className="mt-1 text-xs text-muted-foreground">{count} élément{count === 1 ? "" : "s"}</p>
-        )}
+        {typeof count === "number" ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {count} élément{count === 1 ? "" : "s"}
+          </p>
+        ) : null}
       </div>
-      {onAdd && (
+      {onAdd ? (
         <Button type="button" onClick={onAdd} className="rounded-full">
           <Plus className="h-4 w-4" />
           {addLabel}
         </Button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -37,10 +40,15 @@ export function DataTable({
   columns,
   children,
   empty,
+  selection,
 }: {
   columns: string[];
   children: React.ReactNode;
   empty?: string;
+  selection?: {
+    state: "all" | "some" | "none";
+    onTogglePage: () => void;
+  };
 }) {
   const rows = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
   return (
@@ -49,9 +57,20 @@ export function DataTable({
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             <tr>
-              {columns.map((col) => (
-                <th key={col} className="px-4 py-3 font-medium">
-                  {col}
+              {selection && (
+                <th className="w-12 px-3 py-3 font-medium">
+                  <SelectAllCheckbox state={selection.state} onToggle={selection.onTogglePage} />
+                </th>
+              )}
+              {columns.map((col, i) => (
+                <th
+                  key={`${col || "actions"}-${i}`}
+                  className={cn(
+                    "px-4 py-3 font-medium",
+                    !col && "w-[1%] whitespace-nowrap text-right"
+                  )}
+                >
+                  {col || "Actions"}
                 </th>
               ))}
             </tr>

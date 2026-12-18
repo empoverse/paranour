@@ -3,10 +3,11 @@ import { generateText } from "ai";
 import { getToken } from "next-auth/jwt";
 import { getGeminiModel } from "@/lib/ai";
 import { STORE } from "@/lib/constants";
+import { isStudioRole } from "@/lib/permissions";
 
 export async function POST(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  if (!token?.id || token.role !== "admin" || token.active === false) {
+  if (!token?.id || !isStudioRole(token.role as string) || token.active === false) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

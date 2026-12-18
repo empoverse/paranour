@@ -1,24 +1,44 @@
 "use client";
 
-import { useCallback } from "react";
-import Link from "next/link";
+import { useCallback, useMemo, useState } from "react";
+import { Pencil } from "lucide-react";
 import { formatDh } from "@/lib/money";
 import { ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/lib/constants";
+import { deleteOrder } from "@/lib/actions/admin";
 import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
+import { StudioModal } from "@/components/studio/studio-modal";
+import {
+  OrderForm,
+  type OrderFormValue,
+  type OrderProductOption,
+} from "@/components/studio/order-form";
+import {
+  BulkDeleteBar,
+  RowCheckbox,
+  runBulkDelete,
+  selectableRowClass,
+} from "@/components/studio/selection";
+import { RowActionsMenu } from "@/components/studio/row-actions-menu";
+import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
 
-type OrderRow = {
-  id: string;
+type OrderRow = OrderFormValue & {
   total: number;
-  status: string;
-  paymentMethod: string;
   createdAt: string | Date;
-  shipping: { fullName: string; city: string; telephone: string };
-  products: { id: string }[];
+  products: (OrderFormValue["products"][number] & { id: string })[];
 };
 
-export function OrdersTable({ orders }: { orders: OrderRow[] }) {
+export function OrdersTable({
+  orders,
+  products,
+}: {
+  orders: OrderRow[];
+  products: OrderProductOption[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<OrderRow | null>(null);
+
   const searchFn = useCallback(
     (row: OrderRow, q: string) =>
       [row.shipping.fullName, row.shipping.city, row.shipping.telephone, row.id].some((v) =>
@@ -33,10 +53,20 @@ export function OrdersTable({ orders }: { orders: OrderRow[] }) {
   }, []);
 
   const table = useTableQuery({ data: orders, searchFn, filterFn, pageSize: 10 });
+  const pageIds = useMemo(() => table.rows.map((r) => r.id), [table.rows]);
+  const selection = useRowSelection(pageIds);
 
   return (
     <div>
-      <TableToolbar title="Commandes" count={table.allTotal} />
+      <TableToolbar
+        title="Commandes"
+        count={table.allTotal}
+        addLabel="Nouvelle"
+        onAdd={() => {
+          setEditing(null);
+          setOpen(true);
+        }}
+      />
       <TableControls
         search={table.search}
         onSearch={table.setSearch}
@@ -60,34 +90,73 @@ export function OrdersTable({ orders }: { orders: OrderRow[] }) {
           },
         ]}
       />
+      <BulkDeleteBar
+        selectedIds={selection.selectedIds}
+        onClear={selection.clear}
+        noun="commande"
+        title="Supprimer les commandes ?"
+        onDelete={(ids) => runBulkDelete(ids, deleteOrder)}
+      />
       <DataTable
         columns={["Client", "Ville", "Total", "Paiement", "Statut", ""]}
         empty="Aucune commande."
+        selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
       >
-        {table.rows.map((o) => (
-          <tr key={o.id} className="hover:bg-secondary/30">
-            <Td>
-              <p className="font-medium">{o.shipping.fullName}</p>
-              <p className="text-[11px] text-muted-foreground">{o.shipping.telephone}</p>
-            </Td>
-            <Td>{o.shipping.city}</Td>
-            <Td>
-              {formatDh(o.total)}
-              <span className="ml-1 text-[11px] text-muted-foreground">{o.products.length} art.</span>
-            </Td>
-            <Td>{PAYMENT_LABEL[o.paymentMethod] ?? o.paymentMethod}</Td>
-            <Td>
-              <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
-                {ORDER_STATUS_LABEL[o.status] ?? o.status}
-              </span>
-            </Td>
-            <Td>
-              <Link href={`/admin/orders/${o.id}`} className="text-sm underline">
-                Voir
-              </Link>
-            </Td>
-          </tr>
-        ))}
+        {table.rows.map((o) => {
+          const selected = selection.isSelected(o.id);
+          return (
+            <tr key={o.id} className={selectableRowClass(selected)}>
+              <Td className="w-12 px-3">
+                <RowCheckbox
+                  checked={selected}
+                  onChange={() => selection.toggle(o.id)}
+                  label={`Sélectionner ${o.shipping.fullName}`}
+                />
+              </Td>
+              <Td>
+                <p className="font-medium">{o.shipping.fullName}</p>
+                <p className="text-[11px] text-muted-foreground">{o.shipping.telephone}</p>
+              </Td>
+              <Td>{o.shipping.city}</Td>
+              <Td>
+                {formatDh(o.total)}
+                <span className="ml-1 text-[11px] text-muted-foreground">{o.products.length} art.</span>
+              </Td>
+              <Td>{PAYMENT_LABEL[o.paymentMethod] ?? o.paymentMethod}</Td>
+              <Td>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
+                  {ORDER_STATUS_LABEL[o.status] ?? o.status}
+                </span>
+              </Td>
+              <Td>
+                <RowActionsMenu
+                  items={[
+                    { type: "link", label: "Voir", href: `/admin/orders/${o.id}` },
+                    {
+                      type: "button",
+                      label: "Éditer",
+                      icon: Pencil,
+                      onSelect: () => {
+                        setEditing(o);
+                        setOpen(true);
+                      },
+                    },
+                    { type: "separator" },
+                    {
+                      type: "delete",
+                      title: "Supprimer la commande ?",
+                      description: `${o.shipping.fullName} · ${formatDh(o.total)}`,
+                      onDelete: async () => {
+                        await deleteOrder(o.id);
+                        selection.clear();
+                      },
+                    },
+                  ]}
+                />
+              </Td>
+            </tr>
+          );
+        })}
       </DataTable>
       <TablePagination
         page={table.page}
@@ -97,6 +166,21 @@ export function OrdersTable({ orders }: { orders: OrderRow[] }) {
         onPageChange={table.setPage}
         onPageSizeChange={table.setPageSize}
       />
+
+      <StudioModal
+        open={open}
+        onOpenChange={setOpen}
+        title={editing ? "Éditer la commande" : "Nouvelle commande"}
+        description="Client, articles, paiement et statut."
+        wide
+      >
+        <OrderForm
+          key={editing?.id || "new"}
+          order={editing || undefined}
+          products={products}
+          onSuccess={() => setOpen(false)}
+        />
+      </StudioModal>
     </div>
   );
 }

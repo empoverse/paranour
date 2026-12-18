@@ -19,6 +19,34 @@ type WebCandidate = {
   title: string | null;
   domain: string | null;
   provider: "gemini" | "openverse" | "wikimedia" | "duckduckgo" | "bing";
+  score?: number;
+};
+
+type ImageReport = {
+  cleanedQuery: string;
+  searchQuery: string;
+  totalRaw: number;
+  totalKept: number;
+  totalFiltered: number;
+  byProvider: Record<string, number>;
+  avgScore: number | null;
+  quality: "high" | "medium" | "low" | "empty";
+  warnings: string[];
+};
+
+const PROVIDER_LABEL: Record<string, string> = {
+  bing: "Bing",
+  duckduckgo: "DDG",
+  gemini: "Gemini",
+  openverse: "Openverse",
+  wikimedia: "Wiki",
+};
+
+const QUALITY_LABEL: Record<ImageReport["quality"], string> = {
+  high: "Bonne pertinence",
+  medium: "Pertinence moyenne",
+  low: "Faible pertinence",
+  empty: "Aucun résultat",
 };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
@@ -58,6 +86,8 @@ export function ImageInput({
   const [webOpen, setWebOpen] = useState(false);
   const [googleFallback, setGoogleFallback] = useState(false);
   const [candidates, setCandidates] = useState<WebCandidate[]>([]);
+  const [brokenUrls, setBrokenUrls] = useState<Set<string>>(() => new Set());
+  const [report, setReport] = useState<ImageReport | null>(null);
   const [preview, setPreview] = useState<WebCandidate | null>(null);
   const [cutout, setCutout] = useState(removeWhiteBg);
 
@@ -155,6 +185,8 @@ export function ImageInput({
     setWebBusy(true);
     setGoogleFallback(false);
     setCandidates([]);
+    setBrokenUrls(new Set());
+    setReport(null);
     setWebOpen(false);
     try {
       const res = await fetch("/api/admin/ai/product-images", {
@@ -166,14 +198,24 @@ export function ImageInput({
         images?: WebCandidate[];
         error?: string;
         warnings?: string[];
+        report?: ImageReport;
       };
       if (!res.ok) throw new Error(data.error || "Recherche impossible");
       const images = data.images || [];
+      if (data.report) setReport(data.report);
       if (images.length) {
         setCandidates(images);
         setWebOpen(true);
-        if (data.warnings?.length) {
-          toast.message(data.warnings.join(" · "));
+        const quality = data.report?.quality;
+        if (quality === "high") {
+          toast.success(`${images.length} image${images.length > 1 ? "s" : ""} pertinente${images.length > 1 ? "s" : ""}`);
+        } else if (quality === "low" || data.warnings?.length) {
+          toast.message(
+            data.warnings?.[0] ||
+              `${images.length} résultat${images.length > 1 ? "s" : ""} — vérifiez la pertinence`
+          );
+        } else {
+          toast.success(`${images.length} image${images.length > 1 ? "s" : ""} trouvée${images.length > 1 ? "s" : ""}`);
         }
       } else {
         setGoogleFallback(true);
@@ -199,7 +241,9 @@ export function ImageInput({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           imageUrl: item.imageUrl,
-          sourceUrl: item.sourceUrl,
+          sourceUrl:
+            item.sourceUrl ||
+            (item.domain ? `https://${item.domain.replace(/^www\./, "")}/` : null),
           removeWhiteBg: cutout,
         }),
       });
@@ -390,31 +434,106 @@ export function ImageInput({
               Fermer
             </button>
           </div>
+
+          {report && (
+            <div className="mb-3 space-y-1.5 rounded-xl border border-border bg-secondary/30 px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-medium",
+                    report.quality === "high" && "bg-emerald-500/15 text-emerald-400",
+                    report.quality === "medium" && "bg-amber-500/15 text-amber-400",
+                    report.quality === "low" && "bg-destructive/15 text-destructive",
+                    report.quality === "empty" && "bg-secondary text-muted-foreground"
+                  )}
+                >
+                  {QUALITY_LABEL[report.quality]}
+                </span>
+                {report.avgScore != null && (
+                  <span className="text-muted-foreground">
+                    score {Math.round(report.avgScore * 100)}%
+                  </span>
+                )}
+                <span className="text-muted-foreground">
+                  {report.totalKept} gardée{report.totalKept > 1 ? "s" : ""}
+                  {report.totalFiltered > 0
+                    ? ` · ${report.totalFiltered} filtrée${report.totalFiltered > 1 ? "s" : ""}`
+                    : ""}
+                </span>
+              </div>
+              <p className="truncate text-[11px] text-muted-foreground" title={report.searchQuery}>
+                Requête: {report.cleanedQuery}
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {Object.entries(report.byProvider).map(([provider, count]) => (
+                  <span
+                    key={provider}
+                    className="rounded-full bg-background px-2 py-0.5 text-[10px] text-muted-foreground"
+                  >
+                    {PROVIDER_LABEL[provider] || provider} {count}
+                  </span>
+                ))}
+                {brokenUrls.size > 0 && (
+                  <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] text-destructive">
+                    {brokenUrls.size} cassée{brokenUrls.size > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+              {report.warnings.length > 0 && (
+                <p className="text-[11px] text-amber-400/90">{report.warnings[0]}</p>
+              )}
+            </div>
+          )}
+
           <p className="mb-2 text-[11px] text-muted-foreground">
             Cliquez pour agrandir, puis importez si OK. Vérifiez les droits d’usage.
           </p>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {candidates.map((item) => (
-              <button
-                key={item.imageUrl}
-                type="button"
-                onClick={() => setPreview(item)}
-                className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-secondary text-left"
-                title={item.title || "Aperçu"}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/35 group-hover:opacity-100">
-                  <Eye className="h-5 w-5 text-white" />
-                </span>
-                <span className="absolute inset-x-0 bottom-0 bg-background/90 px-1.5 py-1 text-[9px] leading-tight text-muted-foreground">
-                  {importing === item.imageUrl
-                    ? "Import…"
-                    : item.domain || item.provider}
-                </span>
-              </button>
-            ))}
+            {candidates
+              .filter((item) => !brokenUrls.has(item.imageUrl))
+              .map((item) => (
+                <button
+                  key={item.imageUrl}
+                  type="button"
+                  onClick={() => setPreview(item)}
+                  className="group relative aspect-square overflow-hidden rounded-xl border border-border bg-secondary text-left"
+                  title={item.title || "Aperçu"}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.imageUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={() =>
+                      setBrokenUrls((prev) => {
+                        const next = new Set(prev);
+                        next.add(item.imageUrl);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-opacity group-hover:bg-black/35 group-hover:opacity-100">
+                    <Eye className="h-5 w-5 text-white" />
+                  </span>
+                  {typeof item.score === "number" && (
+                    <span className="absolute left-1 top-1 rounded-full bg-background/90 px-1.5 py-0.5 text-[9px] tabular-nums text-muted-foreground">
+                      {Math.round(item.score * 100)}%
+                    </span>
+                  )}
+                  <span className="absolute inset-x-0 bottom-0 bg-background/90 px-1.5 py-1 text-[9px] leading-tight text-muted-foreground">
+                    {importing === item.imageUrl
+                      ? "Import…"
+                      : item.domain || PROVIDER_LABEL[item.provider] || item.provider}
+                  </span>
+                </button>
+              ))}
           </div>
+          {brokenUrls.size > 0 &&
+            candidates.every((c) => brokenUrls.has(c.imageUrl)) && (
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                Toutes les miniatures ont échoué — essayez Google Images.
+              </p>
+            )}
         </div>
       )}
 
@@ -433,7 +552,10 @@ export function ImageInput({
                   {preview.title || "Aperçu image"}
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {preview.domain || preview.provider}
+                  {preview.domain || PROVIDER_LABEL[preview.provider] || preview.provider}
+                  {typeof preview.score === "number"
+                    ? ` · match ${Math.round(preview.score * 100)}%`
+                    : ""}
                 </p>
               </div>
               <button

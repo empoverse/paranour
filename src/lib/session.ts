@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { hasPermission, type AdminPermission } from "@/lib/permissions";
+import { hasPermission, isStudioRole, type AdminPermission } from "@/lib/permissions";
 
 export async function auth() {
   return getServerSession(authOptions);
@@ -11,7 +11,7 @@ export async function requireAdmin() {
   const session = await auth();
   if (
     !session?.user?.id ||
-    session.user.role !== "admin" ||
+    !isStudioRole(session.user.role) ||
     session.user.active === false
   ) {
     redirect("/signin?callbackUrl=/admin");

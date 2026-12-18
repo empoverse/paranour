@@ -11,6 +11,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { BrandLogo } from "@/components/brand-logo";
+import { isStudioRole } from "@/lib/permissions";
 import { CartBadge } from "./cart-badge";
 
 type SessionUser = { role?: string | null };
@@ -39,10 +40,10 @@ export function HeaderActions() {
     setOpen(false);
   }, [pathname]);
 
-  const isAdmin = user !== "loading" && user?.role === "admin";
-  const accountHref = isAdmin ? "/admin" : "/signin";
+  const isStudio = user !== "loading" && isStudioRole(user?.role);
+  const accountHref = isStudio ? "/admin" : "/signin";
   const accountLabel =
-    user === "loading" ? null : user ? (isAdmin ? "Admin" : "Compte") : "Connexion";
+    user === "loading" ? null : user ? (isStudio ? "Studio" : "Compte") : "Connexion";
 
   const mobileLinks = [
     { href: "/shop", label: "Boutique" },
@@ -50,7 +51,7 @@ export function HeaderActions() {
     { href: "/contact", label: "Contact" },
     { href: "/cart", label: "Panier" },
     { href: "/signin", label: "Connexion" },
-    ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+    ...(isStudio ? [{ href: "/admin", label: "Studio" }] : []),
   ];
 
   return (

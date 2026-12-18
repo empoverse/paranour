@@ -1,26 +1,48 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import {
+  hasPermission,
+  isStudioRole,
+  permissionForPath,
+  type AdminPermission,
+} from "@/lib/permissions";
 
-export async function middleware(req) {
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+export async function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
   if (["/signin", "/signup"].includes(url.pathname)) {
     if (token) {
-      // Redirect authenticated users away from auth pages
       return NextResponse.redirect(new URL("/", url));
     }
     return NextResponse.next();
   }
 
-  // Admin route protection
-  if (url.pathname.startsWith("/admin")) {
-    if (!token) {
-      return NextResponse.redirect(new URL("/signin", url));
-    }
-    if (token.role !== "admin") {
-      return NextResponse.redirect(new URL("/", url));
-    }
+  if (!url.pathname.startsWith("/admin")) {
+    return NextResponse.next();
+  }
+
+  if (!token?.id || !isStudioRole(token.role as string) || token.active === false) {
+    url.pathname = "/signin";
+    url.searchParams.set("callbackUrl", req.nextUrl.pathname);
+    return NextResponse.redirect(url);
+  }
+
+  const needed = permissionForPath(req.nextUrl.pathname);
+  if (
+    needed &&
+    !hasPermission(
+      {
+        role: token.role as string,
+        permissions: (token.permissions as string[]) || [],
+      },
+      needed as AdminPermission
+    )
+  ) {
+    url.pathname = "/admin";
+    url.search = "";
+    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();

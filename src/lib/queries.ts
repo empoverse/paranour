@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { getPrisma } from "@/lib/prisma";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { categorySubtreeIds } from "@/lib/categories";
 
 const productCardInclude = {
   images: { select: { id: true, url: true }, take: 1, orderBy: { id: "asc" as const } },
@@ -103,8 +104,24 @@ export async function searchProducts(q: string, category?: string) {
   const cat = category?.trim() || "";
 
   return unstable_cache(
-    async () =>
-      getPrisma().product.findMany({
+    async () => {
+      const prisma = getPrisma();
+      let categoryIds: string[] | null = null;
+      if (cat) {
+        const categories = await prisma.category.findMany({
+          select: { id: true, slug: true, name: true, parentId: true },
+        });
+        const matched = categories.find(
+          (c) => c.slug === cat || c.name.toLowerCase() === cat.toLowerCase()
+        );
+        if (matched) {
+          categoryIds = categorySubtreeIds(categories, matched.id);
+        } else {
+          categoryIds = [];
+        }
+      }
+
+      return prisma.product.findMany({
         where: {
           isPublished: true,
           AND: [
@@ -116,20 +133,16 @@ export async function searchProducts(q: string, category?: string) {
                   ],
                 }
               : {},
-            cat
-              ? {
-                  OR: [
-                    { category: { slug: cat } },
-                    { category: { name: { equals: cat, mode: "insensitive" } } },
-                  ],
-                }
+            categoryIds
+              ? { categoryId: { in: categoryIds } }
               : {},
           ],
         },
         include: productCardInclude,
         orderBy: { createdAt: "desc" },
         take: 48,
-      }),
+      });
+    },
     ["search", query.toLowerCase(), cat.toLowerCase()],
     { revalidate: 60, tags: [CACHE_TAGS.catalog] }
   )();

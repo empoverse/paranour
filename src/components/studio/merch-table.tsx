@@ -1,16 +1,22 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
-import { DataTable, RowActions, TableToolbar, Td } from "@/components/studio/data-table";
+import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { MerchForm, type MerchItem } from "@/components/studio/merch-form";
 import { type HashtagOption } from "@/components/studio/hashtag-picker";
-import { DeleteButton } from "@/components/studio/delete-button";
-import { Button } from "@/components/ui/button";
+import {
+  BulkDeleteBar,
+  RowCheckbox,
+  runBulkDelete,
+  selectableRowClass,
+} from "@/components/studio/selection";
+import { RowActionsMenu } from "@/components/studio/row-actions-menu";
+import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
 
 type Row = MerchItem & { product: { name: string } };
@@ -53,6 +59,8 @@ export function MerchTable({
   }, []);
 
   const table = useTableQuery({ data: rows, searchFn, filterFn, pageSize: 10 });
+  const pageIds = useMemo(() => table.rows.map((r) => r.id), [table.rows]);
+  const selection = useRowSelection(pageIds);
 
   return (
     <div>
@@ -86,60 +94,79 @@ export function MerchTable({
           },
         ]}
       />
+      <BulkDeleteBar
+        selectedIds={selection.selectedIds}
+        onClear={selection.clear}
+        noun="visuel"
+        title="Supprimer les visuels ?"
+        onDelete={(ids) => runBulkDelete(ids, deleteAction)}
+      />
       <DataTable
         columns={enableHashtags ? ["Visuel", "Produit", "Tags", ""] : ["Visuel", "Produit", ""]}
         empty="Aucun élément."
+        selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
       >
-        {table.rows.map((row) => (
-          <tr key={row.id} className="hover:bg-secondary/30">
-            <Td>
-              <div className="flex items-center gap-3">
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-secondary">
-                  <Image src={row.image} alt="" fill className="object-cover" sizes="48px" />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{row.title}</p>
-                  {row.description && (
-                    <p className="truncate text-[11px] text-muted-foreground">{row.description}</p>
-                  )}
-                </div>
-              </div>
-            </Td>
-            <Td>{row.product.name}</Td>
-            {enableHashtags && (
-              <Td>
-                {row.hashtags?.length ? (
-                  <span className="text-xs text-muted-foreground">
-                    {row.hashtags.map((h) => `#${h.name}`).join(" ")}
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
-                )}
-              </Td>
-            )}
-            <Td>
-              <RowActions>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setEditing(row);
-                    setOpen(true);
-                  }}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Éditer
-                </Button>
-                <DeleteButton
-                  title="Supprimer ?"
-                  description={`${row.title} sera retiré.`}
-                  onDelete={deleteAction.bind(null, row.id)}
+        {table.rows.map((row) => {
+          const selected = selection.isSelected(row.id);
+          return (
+            <tr key={row.id} className={selectableRowClass(selected)}>
+              <Td className="w-12 px-3">
+                <RowCheckbox
+                  checked={selected}
+                  onChange={() => selection.toggle(row.id)}
+                  label={`Sélectionner ${row.title}`}
                 />
-              </RowActions>
-            </Td>
-          </tr>
-        ))}
+              </Td>
+              <Td>
+                <div className="flex items-center gap-3">
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-secondary">
+                    <Image src={row.image} alt="" fill className="object-cover" sizes="48px" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{row.title}</p>
+                    {row.description && (
+                      <p className="truncate text-[11px] text-muted-foreground">{row.description}</p>
+                    )}
+                  </div>
+                </div>
+              </Td>
+              <Td>{row.product.name}</Td>
+              {enableHashtags && (
+                <Td>
+                  {row.hashtags?.length ? (
+                    <span className="text-xs text-muted-foreground">
+                      {row.hashtags.map((h) => `#${h.name}`).join(" ")}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </Td>
+              )}
+              <Td>
+                <RowActionsMenu
+                  items={[
+                    {
+                      type: "button",
+                      label: "Éditer",
+                      icon: Pencil,
+                      onSelect: () => {
+                        setEditing(row);
+                        setOpen(true);
+                      },
+                    },
+                    { type: "separator" },
+                    {
+                      type: "delete",
+                      title: "Supprimer ?",
+                      description: `${row.title} sera retiré.`,
+                      onDelete: () => deleteAction(row.id),
+                    },
+                  ]}
+                />
+              </Td>
+            </tr>
+          );
+        })}
       </DataTable>
       <TablePagination
         page={table.page}

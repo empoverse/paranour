@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/sheet";
 import { SignOutButton } from "./sign-out-button";
 import { hasPermission, type AdminPermission } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 
 type NavItem = {
   href: string;
@@ -130,7 +131,9 @@ const visualRoots = ["/admin/content", ...visuals.map((v) => v.href)];
 
 function isActive(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin";
-  if (href === "/admin/content") return visualRoots.some((root) => pathname === root || pathname.startsWith(`${root}/`));
+  if (href === "/admin/content") {
+    return visualRoots.some((root) => pathname === root || pathname.startsWith(`${root}/`));
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -146,22 +149,34 @@ function SideLink({
 }: {
   item: NavItem;
   active: boolean;
-  collapsed?: boolean;
+  collapsed: boolean;
 }) {
+  const Icon = item.icon;
   return (
     <Link
       href={item.href}
       title={item.label}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-2.5 rounded-xl text-sm transition-colors ${
-        collapsed ? "justify-center px-2 py-2.5" : "px-3 py-2.5"
-      } ${
-        active ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
-      }`}
+      className={cn(
+        "flex items-center gap-2.5 rounded-xl text-sm transition-colors",
+        collapsed ? "justify-center px-2 py-2.5" : "px-3 py-2.5",
+        active
+          ? "bg-secondary text-foreground"
+          : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+      )}
     >
-      <item.icon className="h-4 w-4 shrink-0" />
-      {!collapsed && item.label}
+      <Icon className="h-4 w-4 shrink-0" aria-hidden />
+      {!collapsed ? <span className="truncate">{item.label}</span> : null}
     </Link>
+  );
+}
+
+function SectionLabel({ children, collapsed }: { children: string; collapsed: boolean }) {
+  if (collapsed) return null;
+  return (
+    <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+      {children}
+    </p>
   );
 }
 
@@ -194,18 +209,22 @@ export function StudioNav({
         <div className="grid grid-cols-4">
           {barItems.map((item) => {
             const active = isActive(pathname, item.href);
+            const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${
+                className={cn(
+                  "relative flex flex-col items-center gap-1 py-2.5 text-[11px]",
                   active ? "text-foreground" : "text-muted-foreground"
-                }`}
+                )}
               >
-                {active && <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" />}
-                <item.icon className="h-5 w-5" />
-                {item.label}
+                {active ? (
+                  <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" />
+                ) : null}
+                <Icon className="h-5 w-5" aria-hidden />
+                <span>{item.label}</span>
               </Link>
             );
           })}
@@ -214,15 +233,16 @@ export function StudioNav({
               <button
                 type="button"
                 aria-label="Ouvrir le menu"
-                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${
+                className={cn(
+                  "relative flex flex-col items-center gap-1 py-2.5 text-[11px]",
                   moreActive || open ? "text-foreground" : "text-muted-foreground"
-                }`}
-              >
-                {(moreActive || open) && (
-                  <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" />
                 )}
-                <Menu className="h-5 w-5" />
-                Menu
+              >
+                {moreActive || open ? (
+                  <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" />
+                ) : null}
+                <Menu className="h-5 w-5" aria-hidden />
+                <span>Menu</span>
               </button>
             </SheetTrigger>
             <SheetContent
@@ -236,19 +256,21 @@ export function StudioNav({
               <div className="mt-5 grid grid-cols-2 gap-2">
                 {[...visiblePrimary, ...visibleMore].map((item) => {
                   const active = isActive(pathname, item.href);
+                  const Icon = item.icon;
                   return (
                     <SheetClose asChild key={item.href}>
                       <Link
                         href={item.href}
                         onClick={() => setOpen(false)}
                         aria-current={active ? "page" : undefined}
-                        className={`rounded-2xl border px-3 py-3 ${
+                        className={cn(
+                          "rounded-2xl border px-3 py-3",
                           active
                             ? "border-primary/40 bg-secondary text-foreground"
                             : "border-border bg-card text-foreground"
-                        }`}
+                        )}
                       >
-                        <item.icon className="mb-2 h-5 w-5 text-muted-foreground" />
+                        <Icon className="mb-2 h-5 w-5 text-muted-foreground" aria-hidden />
                         <p className="text-sm font-medium leading-none">{item.label}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
                       </Link>
@@ -257,36 +279,39 @@ export function StudioNav({
                 })}
               </div>
 
-              {visibleVisuals.length > 0 && (
-              <div className="mt-5">
-                <p className="mb-2 px-1 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-                  Visuels
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {visibleVisuals.map((item) => {
-                    const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                    return (
-                      <SheetClose asChild key={item.href}>
-                        <Link
-                          href={item.href}
-                          onClick={() => setOpen(false)}
-                          aria-current={active ? "page" : undefined}
-                          className={`rounded-2xl border px-3 py-3 ${
-                            active
-                              ? "border-primary/40 bg-secondary text-foreground"
-                              : "border-border bg-card text-foreground"
-                          }`}
-                        >
-                          <item.icon className="mb-2 h-5 w-5 text-muted-foreground" />
-                          <p className="text-sm font-medium leading-none">{item.label}</p>
-                          <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
-                        </Link>
-                      </SheetClose>
-                    );
-                  })}
+              {visibleVisuals.length > 0 ? (
+                <div className="mt-5">
+                  <p className="mb-2 px-1 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                    Visuels
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {visibleVisuals.map((item) => {
+                      const active =
+                        pathname === item.href || pathname.startsWith(`${item.href}/`);
+                      const Icon = item.icon;
+                      return (
+                        <SheetClose asChild key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setOpen(false)}
+                            aria-current={active ? "page" : undefined}
+                            className={cn(
+                              "rounded-2xl border px-3 py-3",
+                              active
+                                ? "border-primary/40 bg-secondary text-foreground"
+                                : "border-border bg-card text-foreground"
+                            )}
+                          >
+                            <Icon className="mb-2 h-5 w-5 text-muted-foreground" aria-hidden />
+                            <p className="text-sm font-medium leading-none">{item.label}</p>
+                            <p className="mt-1 text-[11px] text-muted-foreground">{item.hint}</p>
+                          </Link>
+                        </SheetClose>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-              )}
+              ) : null}
 
               <div className="mt-4 grid gap-1 border-t border-border pt-4">
                 <SheetClose asChild>
@@ -295,7 +320,7 @@ export function StudioNav({
                     onClick={() => setOpen(false)}
                     className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
                   >
-                    <Store className="h-4 w-4" />
+                    <Store className="h-4 w-4" aria-hidden />
                     Voir la boutique
                   </Link>
                 </SheetClose>
@@ -309,13 +334,14 @@ export function StudioNav({
   }
 
   return (
-    <nav className={`flex flex-1 flex-col gap-5 overflow-y-auto pb-2 ${collapsed ? "px-2" : "px-3"}`}>
+    <nav
+      className={cn(
+        "flex flex-1 flex-col gap-5 overflow-y-auto pb-2",
+        collapsed ? "px-2" : "px-3"
+      )}
+    >
       <div>
-        {!collapsed && (
-          <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-            Opérations
-          </p>
-        )}
+        <SectionLabel collapsed={collapsed}>Opérations</SectionLabel>
         <div className="grid gap-1">
           {visiblePrimary.map((item) => (
             <SideLink
@@ -327,55 +353,50 @@ export function StudioNav({
           ))}
         </div>
       </div>
-      {visibleMore.length > 0 && (
-      <div>
-        {!collapsed && (
-          <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-            Catalogue
-          </p>
-        )}
-        <div className="grid gap-1">
-          {visibleMore.map((item) => (
-            <SideLink
-              key={item.href}
-              item={item}
-              collapsed={collapsed}
-              active={isActive(pathname, item.href)}
-            />
-          ))}
+
+      {visibleMore.length > 0 ? (
+        <div>
+          <SectionLabel collapsed={collapsed}>Catalogue</SectionLabel>
+          <div className="grid gap-1">
+            {visibleMore.map((item) => (
+              <SideLink
+                key={item.href}
+                item={item}
+                collapsed={collapsed}
+                active={isActive(pathname, item.href)}
+              />
+            ))}
+          </div>
         </div>
-      </div>
-      )}
-      {visibleVisuals.length > 0 && (
-      <div>
-        {!collapsed && (
-          <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-            Visuels
-          </p>
-        )}
-        <div className="grid gap-1">
-          {visibleVisuals.map((item) => (
-            <SideLink
-              key={item.href}
-              item={item}
-              collapsed={collapsed}
-              active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-            />
-          ))}
+      ) : null}
+
+      {visibleVisuals.length > 0 ? (
+        <div>
+          <SectionLabel collapsed={collapsed}>Visuels</SectionLabel>
+          <div className="grid gap-1">
+            {visibleVisuals.map((item) => (
+              <SideLink
+                key={item.href}
+                item={item}
+                collapsed={collapsed}
+                active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+              />
+            ))}
+          </div>
         </div>
-      </div>
-      )}
-      {!collapsed && (
+      ) : null}
+
+      {!collapsed ? (
         <div className="mt-auto border-t border-border pt-3">
           <Link
             href="/"
             className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
-            <Store className="h-4 w-4" />
+            <Store className="h-4 w-4" aria-hidden />
             Boutique
           </Link>
         </div>
-      )}
+      ) : null}
     </nav>
   );
 }

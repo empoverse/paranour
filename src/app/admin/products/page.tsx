@@ -14,7 +14,10 @@ export default async function AdminProducts() {
       },
       orderBy: { updatedAt: "desc" },
     }),
-    prisma.category.findMany({ include: { children: true } }),
+    prisma.category.findMany({
+      include: { children: true },
+      orderBy: [{ level: "asc" }, { name: "asc" }],
+    }),
     prisma.brand.findMany({ orderBy: { name: "asc" } }),
     prisma.hashtag.findMany({
       select: { id: true, name: true },

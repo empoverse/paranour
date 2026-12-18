@@ -25,7 +25,7 @@ export default async function UsersPage() {
       currentUserId={session.user.id}
       users={users.map((u) => ({
         ...u,
-        role: u.role as "user" | "admin",
+        role: u.role as "user" | "admin" | "commercial",
       }))}
     />
   );

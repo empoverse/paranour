@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { z } from "zod";
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 import { getPrisma } from "@/lib/prisma";
 import { getVapidPublicKey } from "@/lib/web-push";
+import { isStudioRole } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ function ensureVapidForTest() {
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT || "mailto:contact@paranour.ma";
   if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, publicKey, privateKey);
   return true;
 }
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { endpoint, keys, audience, sendTest } = parsed.data;
-  if (audience === "admin" && token.role !== "admin") {
+  if (audience === "admin" && !isStudioRole(token.role as string)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
   let testSent = false;
   if (sendTest !== false && ensureVapidForTest()) {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
         JSON.stringify({
           title: "paranour Studio",

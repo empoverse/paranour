@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { SignOutButton } from "./sign-out-button";
 import { StudioNav } from "./nav";
 import { AdminTheme } from "./admin-theme";
-import Image from "next/image";
 import { STORE } from "@/lib/constants";
 import { NotificationBell } from "./notification-bell";
 import { PushEnableBanner } from "./push-enable-banner";
@@ -27,10 +27,12 @@ export function AdminShell({
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(SIDEBAR_KEY);
-    if (saved === "1") setCollapsed(true);
+    setCollapsed(window.localStorage.getItem(SIDEBAR_KEY) === "1");
     setReady(true);
   }, []);
+
+  // SSR + first client paint always expanded — collapse only after mount.
+  const slim = ready && collapsed;
 
   function toggleSidebar() {
     setCollapsed((prev) => {
@@ -44,28 +46,36 @@ export function AdminShell({
     <AdminNotificationsProvider>
       <div className="admin-root dark fixed inset-0 flex bg-background text-foreground">
         <AdminTheme />
+
         <aside
           className={cn(
             "hidden shrink-0 flex-col border-r border-border transition-[width] duration-200 md:flex",
-            ready ? (collapsed ? "w-[72px]" : "w-64") : "w-64"
+            slim ? "w-[72px]" : "w-64"
           )}
         >
-          <div className={cn("px-4 pb-4 pt-5", collapsed && "px-3")}>
-            <Link href="/admin" className={cn("flex items-center gap-2.5", collapsed && "justify-center")}>
+          <div className={cn("pb-4 pt-5", slim ? "px-3" : "px-4")}>
+            <Link
+              href="/admin"
+              className={cn("flex items-center gap-2.5", slim && "justify-center")}
+            >
               <span className="relative inline-flex h-8 w-8 shrink-0 overflow-hidden rounded-md bg-black">
                 <Image src={STORE.logo} alt={STORE.name} fill className="object-cover" sizes="32px" />
               </span>
-              {!collapsed && (
+              {!slim ? (
                 <span className="display text-xl leading-none tracking-tight">{STORE.name}</span>
-              )}
+              ) : null}
             </Link>
-            {!collapsed && (
-              <p className="mt-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Studio</p>
-            )}
+            {!slim ? (
+              <p className="mt-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                Studio
+              </p>
+            ) : null}
           </div>
-          <StudioNav variant="side" collapsed={collapsed} permissions={permissions} />
+
+          <StudioNav variant="side" collapsed={slim} permissions={permissions} />
+
           <div className="border-t border-border p-2">
-            {collapsed ? (
+            {slim ? (
               <button
                 type="button"
                 onClick={toggleSidebar}
@@ -87,9 +97,13 @@ export function AdminShell({
                 type="button"
                 onClick={toggleSidebar}
                 className="hidden h-10 w-10 items-center justify-center rounded-full border border-border hover:bg-secondary md:inline-flex"
-                aria-label={collapsed ? "Ouvrir le menu" : "Réduire le menu"}
+                aria-label={slim ? "Ouvrir le menu" : "Réduire le menu"}
               >
-                {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+                {slim ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
               </button>
               <div className="flex items-center gap-2 md:hidden">
                 <span className="relative inline-flex h-7 w-7 overflow-hidden rounded-md bg-black">
@@ -97,7 +111,9 @@ export function AdminShell({
                 </span>
                 <div>
                   <p className="display text-lg leading-none">{STORE.name}</p>
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Studio</p>
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                    Studio
+                  </p>
                 </div>
               </div>
               <p className="hidden text-sm text-muted-foreground md:block">Tableau de bord</p>
@@ -120,6 +136,7 @@ export function AdminShell({
               {children}
             </div>
           </main>
+
           <StudioNav variant="bar" permissions={permissions} />
         </div>
       </div>

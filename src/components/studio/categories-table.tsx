@@ -5,11 +5,18 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { deleteCategory, saveCategory } from "@/lib/actions/admin";
-import { DataTable, RowActions, Td } from "@/components/studio/data-table";
+import { DataTable, Td } from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
-import { DeleteButton } from "@/components/studio/delete-button";
+import {
+  BulkDeleteBar,
+  RowCheckbox,
+  runBulkDelete,
+  selectableRowClass,
+} from "@/components/studio/selection";
+import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { Button } from "@/components/ui/button";
+import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch } from "@/hooks/use-table-query";
 
 type Category = { id: string; name: string; parentId: string | null; level: number };
@@ -120,6 +127,8 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
   );
   const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
   const paged = visible.slice((page - 1) * pageSize, page * pageSize);
+  const pageIds = useMemo(() => paged.map((c) => c.id), [paged]);
+  const selection = useRowSelection(pageIds);
   const allCollapsed = !isFiltering && branchIds.length > 0 && branchIds.every((id) => collapsed.has(id));
 
   function toggle(id: string) {
@@ -195,13 +204,33 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
         ]}
       />
 
-      <DataTable columns={["Nom", "Niveau", "Sous-rayons", ""]} empty="Aucun rayon.">
+      <BulkDeleteBar
+        selectedIds={selection.selectedIds}
+        onClear={selection.clear}
+        noun="rayon"
+        title="Supprimer les rayons ?"
+        description="Seuls les rayons sans sous-rayons ni produits pourront être supprimés."
+        onDelete={(ids) => runBulkDelete(ids, deleteCategory)}
+      />
+      <DataTable
+        columns={["Nom", "Niveau", "Sous-rayons", ""]}
+        empty="Aucun rayon."
+        selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
+      >
         {paged.map((c) => {
           const hasChildren = c.children.length > 0;
           const isCollapsed = !isFiltering && collapsed.has(c.id);
           const childCount = countDescendants(c);
+          const selected = selection.isSelected(c.id);
           return (
-            <tr key={c.id} className="hover:bg-secondary/30">
+            <tr key={c.id} className={selectableRowClass(selected)}>
+              <Td className="w-12 px-3">
+                <RowCheckbox
+                  checked={selected}
+                  onChange={() => selection.toggle(c.id)}
+                  label={`Sélectionner ${c.name}`}
+                />
+              </Td>
               <Td>
                 <div
                   className="flex items-center gap-1.5"
@@ -236,28 +265,31 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
                 {hasChildren ? `${childCount}` : "—"}
               </Td>
               <Td>
-                <RowActions>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => openCreate(c.id)}>
-                    + Sous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setEditing(c);
-                      setOpen(true);
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Éditer
-                  </Button>
-                  <DeleteButton
-                    title="Supprimer le rayon ?"
-                    description={`${c.name} sera retiré.`}
-                    onDelete={deleteCategory.bind(null, c.id)}
-                  />
-                </RowActions>
+                <RowActionsMenu
+                  items={[
+                    {
+                      type: "button",
+                      label: "Sous-rayon",
+                      onSelect: () => openCreate(c.id),
+                    },
+                    {
+                      type: "button",
+                      label: "Éditer",
+                      icon: Pencil,
+                      onSelect: () => {
+                        setEditing(c);
+                        setOpen(true);
+                      },
+                    },
+                    { type: "separator" },
+                    {
+                      type: "delete",
+                      title: "Supprimer le rayon ?",
+                      description: `${c.name} sera retiré.`,
+                      onDelete: () => deleteCategory(c.id),
+                    },
+                  ]}
+                />
               </Td>
             </tr>
           );

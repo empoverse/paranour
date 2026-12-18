@@ -7,6 +7,30 @@ export type WebImageCandidate = {
   score?: number;
 };
 
+export type ImageSearchReport = {
+  query: string;
+  cleanedQuery: string;
+  searchQuery: string;
+  totalRaw: number;
+  totalKept: number;
+  totalFiltered: number;
+  byProvider: Record<string, number>;
+  avgScore: number | null;
+  quality: "high" | "medium" | "low" | "empty";
+  warnings: string[];
+};
+
+const JUNK_DOMAIN_RE =
+  /slideserve|slideshare|scribd|quizlet|brainly|chegg|coursehero|studocu|prezi|speakerdeck|issuu|academia\.edu|researchgate|gettyimages\.com\/detail\/illustration|istockphoto\.com\/illustrations|shutterstock\.com\/image-vector|wikimedia\.org\/wikipedia\/commons\/thumb\/.*\.svg/i;
+
+const PROVIDER_WEIGHT: Record<WebImageCandidate["provider"], number> = {
+  bing: 0.12,
+  duckduckgo: 0.1,
+  gemini: 0.08,
+  openverse: -0.05,
+  wikimedia: -0.08,
+};
+
 export function uniqImages(items: WebImageCandidate[]) {
   const seen = new Set<string>();
   return items.filter((item) => {
@@ -22,9 +46,21 @@ export function uniqImages(items: WebImageCandidate[]) {
 export function cleanProductName(query: string) {
   return query
     .replace(/\|\s*/g, " ")
-    .replace(/\b\d+([.,]\d+)?\s*(ml|cl|l|g|kg|oz)\b/gi, " ")
+    .replace(/\b\d+([.,]\d+)?\s*(ml|cl|l|g|kg|oz|mg)\b/gi, " ")
+    .replace(/\b(pack|lot)\s*(de\s*)?\d+\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** Queries tuned for packshots / retail product photos */
+export function buildImageSearchQueries(raw: string) {
+  const cleaned = cleanProductName(raw);
+  if (cleaned.length < 2) return [];
+  return [
+    `"${cleaned}" product packaging`,
+    `${cleaned} flacon produit`,
+    cleaned,
+  ];
 }
 
 function normalizeForScore(value: string) {
@@ -34,27 +70,116 @@ function normalizeForScore(value: string) {
     .replace(/\p{Diacritic}/gu, "");
 }
 
-function scoreCandidate(item: WebImageCandidate, query: string) {
-  const keys = normalizeForScore(cleanProductName(query))
+function queryTokens(query: string) {
+  const stop = new Set([
+    "the",
+    "and",
+    "pour",
+    "avec",
+    "sans",
+    "des",
+    "les",
+    "une",
+    "aux",
+    "sur",
+    "par",
+    "gel",
+    "eau",
+    "soin",
+    "care",
+    "new",
+    "pack",
+  ]);
+  return normalizeForScore(cleanProductName(query))
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2);
-  if (!keys.length) return 1;
+    .filter((w) => w.length > 2 && !stop.has(w));
+}
+
+function isJunkDomain(domain: string | null, url: string) {
+  const hay = `${domain || ""} ${url}`;
+  return JUNK_DOMAIN_RE.test(hay);
+}
+
+function scoreCandidate(item: WebImageCandidate, query: string) {
+  const keys = queryTokens(query);
+  if (!keys.length) return 0.2;
+
   const hay = normalizeForScore(
     `${item.title || ""} ${item.sourceUrl || ""} ${item.imageUrl} ${item.domain || ""}`
   );
+
   let hits = 0;
+  let strongHits = 0;
   for (const key of keys) {
-    if (hay.includes(key)) hits += 1;
+    if (hay.includes(key)) {
+      hits += 1;
+      if (key.length >= 5) strongHits += 1;
+    }
   }
-  return hits / keys.length;
+
+  let score = hits / keys.length;
+  score += PROVIDER_WEIGHT[item.provider] || 0;
+
+  // Brand-like first token (often "laroche", "cerave", "avene") must match for good score
+  const brand = keys[0];
+  if (brand && brand.length >= 4 && !hay.includes(brand)) {
+    score -= 0.45;
+  } else if (brand && hay.includes(brand)) {
+    score += 0.15;
+  }
+
+  if (strongHits >= 2) score += 0.1;
+  if (isJunkDomain(item.domain, item.imageUrl)) score -= 0.8;
+  if (/\.(svg)(\?|$)/i.test(item.imageUrl)) score -= 0.5;
+
+  return Math.max(0, Math.min(1, score));
 }
 
+function domainOf(url: string, fallback?: string | null) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return fallback || null;
+  }
+}
+
+export function rankImages(
+  items: WebImageCandidate[],
+  query: string,
+  opts?: { minScore?: number; limit?: number }
+) {
+  const minScore = opts?.minScore ?? 0.28;
+  const limit = opts?.limit ?? 12;
+
+  const scored = uniqImages(items)
+    .filter((item) => !isJunkDomain(item.domain, item.imageUrl))
+    .filter((item) => !/\.(svg)(\?|$)/i.test(item.imageUrl))
+    .map((item) => ({
+      ...item,
+      domain: item.domain || domainOf(item.imageUrl),
+      score: scoreCandidate(item, query),
+    }))
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+
+  const filteredOut = scored.filter((i) => (i.score ?? 0) < minScore);
+  let kept = scored.filter((i) => (i.score ?? 0) >= minScore);
+
+  // If everything was too strict, keep top soft matches (still sorted)
+  if (!kept.length && scored.length) {
+    kept = scored.filter((i) => (i.score ?? 0) >= 0.12).slice(0, limit);
+  }
+  if (!kept.length) kept = scored.slice(0, Math.min(4, limit));
+
+  return {
+    kept: kept.slice(0, limit),
+    filteredCount: filteredOut.length + Math.max(0, scored.length - kept.length),
+    rawCount: scored.length + (items.length - uniqImages(items).length),
+  };
+}
+
+/** @deprecated use rankImages — kept for callers expecting array */
 function softRank(items: WebImageCandidate[], query: string) {
-  // Sort by relevance but NEVER drop to empty — any string should still yield results
-  return uniqImages(items)
-    .map((item) => ({ ...item, score: scoreCandidate(item, query) }))
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-    .slice(0, 12);
+  return rankImages(items, query).kept;
 }
 
 async function getDuckDuckGoVqd(query: string) {
@@ -81,7 +206,7 @@ export async function searchBingImages(query: string): Promise<WebImageCandidate
   const q = cleanProductName(query);
   if (q.length < 2) return [];
 
-  const url = `https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2&first=1`;
+  const url = `https://www.bing.com/images/search?q=${encodeURIComponent(q)}&qft=+filterui:photo-photo&form=HDRSC2&first=1`;
   const res = await fetch(url, {
     headers: {
       "User-Agent":
@@ -104,17 +229,11 @@ export async function searchBingImages(query: string): Promise<WebImageCandidate
     const key = clean.split("?")[0];
     if (seen.has(key)) return;
     seen.add(key);
-    let domain: string | null = null;
-    try {
-      domain = new URL(sourceUrl || clean).hostname.replace(/^www\./, "");
-    } catch {
-      domain = "bing.com";
-    }
     items.push({
       imageUrl: clean,
       sourceUrl: sourceUrl || null,
       title: title || null,
-      domain,
+      domain: domainOf(sourceUrl || clean, "bing.com"),
       provider: "bing",
     });
   };
@@ -127,15 +246,6 @@ export async function searchBingImages(query: string): Promise<WebImageCandidate
     }
   };
 
-  // Modern Bing JSON blobs in the page
-  collect(/"murl"\s*:\s*"([^"]+)"/g, (m) => {
-    push(m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""));
-  });
-  // HTML-encoded fallback
-  collect(/murl&quot;:&quot;(https?:\/\/[^&]+?)&quot;/g, (m) => {
-    push(m[1]);
-  });
-  // Pair with source page when present
   collect(
     /"murl"\s*:\s*"([^"]+)"[^}]*?"purl"\s*:\s*"([^"]*)"[^}]*?"t"\s*:\s*"([^"]*)"/g,
     (m) => {
@@ -146,6 +256,12 @@ export async function searchBingImages(query: string): Promise<WebImageCandidate
       );
     }
   );
+  collect(/"murl"\s*:\s*"([^"]+)"/g, (m) => {
+    push(m[1].replace(/\\u002f/gi, "/").replace(/\\+/g, ""));
+  });
+  collect(/murl&quot;:&quot;(https?:\/\/[^&]+?)&quot;/g, (m) => {
+    push(m[1]);
+  });
 
   return softRank(items, q);
 }
@@ -193,7 +309,7 @@ export async function searchDuckDuckGoImages(query: string): Promise<WebImageCan
         imageUrl: String(r.image || r.thumbnail || ""),
         sourceUrl: r.url || null,
         title: r.title || null,
-        domain: r.source || null,
+        domain: r.source || domainOf(r.url || r.image || ""),
         provider: "duckduckgo" as const,
       }))
       .filter((r) => r.imageUrl.startsWith("http")),
@@ -205,7 +321,8 @@ export async function searchOpenverse(query: string): Promise<WebImageCandidate[
   const q = cleanProductName(query);
   const url = new URL("https://api.openverse.org/v1/images/");
   url.searchParams.set("q", q);
-  url.searchParams.set("page_size", "12");
+  url.searchParams.set("page_size", "8");
+  url.searchParams.set("category", "photograph");
 
   const res = await fetch(url, {
     headers: {
@@ -248,7 +365,7 @@ export async function searchWikimedia(query: string): Promise<WebImageCandidate[
   url.searchParams.set("origin", "*");
   url.searchParams.set("generator", "search");
   url.searchParams.set("gsrsearch", `${q} filetype:bitmap`);
-  url.searchParams.set("gsrlimit", "8");
+  url.searchParams.set("gsrlimit", "6");
   url.searchParams.set("gsrnamespace", "6");
   url.searchParams.set("prop", "imageinfo");
   url.searchParams.set("iiprop", "url|mime");
@@ -313,7 +430,7 @@ export function extractGeminiImages(payload: unknown): WebImageCandidate[] {
           imageUrl: url,
           sourceUrl: url,
           title: typeof obj.title === "string" ? obj.title : null,
-          domain: null,
+          domain: domainOf(url),
           provider: "gemini",
         });
       }
@@ -340,7 +457,7 @@ export function extractGeminiImages(payload: unknown): WebImageCandidate[] {
                 ""
             ) || null,
           title: String((image as { title?: string }).title || "") || null,
-          domain: String((image as { domain?: string }).domain || "") || null,
+          domain: String((image as { domain?: string }).domain || "") || domainOf(imageUrl),
           provider: "gemini",
         });
       }
@@ -352,8 +469,44 @@ export function extractGeminiImages(payload: unknown): WebImageCandidate[] {
   return uniqImages(out);
 }
 
+export function buildImageSearchReport(
+  cleanedQuery: string,
+  searchQuery: string,
+  images: WebImageCandidate[],
+  extras?: { totalRaw?: number; totalFiltered?: number; warnings?: string[] }
+): ImageSearchReport {
+  const byProvider: Record<string, number> = {};
+  for (const img of images) {
+    byProvider[img.provider] = (byProvider[img.provider] || 0) + 1;
+  }
+  const scores = images.map((i) => i.score ?? 0);
+  const avgScore = scores.length
+    ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100
+    : null;
+
+  let quality: ImageSearchReport["quality"] = "empty";
+  if (images.length) {
+    if ((avgScore ?? 0) >= 0.55) quality = "high";
+    else if ((avgScore ?? 0) >= 0.35) quality = "medium";
+    else quality = "low";
+  }
+
+  return {
+    query: cleanedQuery,
+    cleanedQuery,
+    searchQuery,
+    totalRaw: extras?.totalRaw ?? images.length,
+    totalKept: images.length,
+    totalFiltered: extras?.totalFiltered ?? 0,
+    byProvider,
+    avgScore,
+    quality,
+    warnings: extras?.warnings ?? [],
+  };
+}
+
 /** Same format as Google Images UI: q="product name"&udm=2 */
 export function googleImagesSearchUrl(productName: string) {
   const cleaned = cleanProductName(productName);
-  return `https://www.google.com/search?udm=2&q=${encodeURIComponent(`"${cleaned}"`)}`;
+  return `https://www.google.com/search?udm=2&tbm=isch&q=${encodeURIComponent(`"${cleaned}" product`)}`;
 }
