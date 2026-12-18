@@ -28,7 +28,7 @@ export type ProductFormValue = {
   stock: number;
   sku: string | null;
   categoryId: string;
-  brandId: string | null;
+  brandId: string;
   isNew: boolean;
   isPublished: boolean;
   images?: ExistingImage[];
@@ -235,9 +235,10 @@ export function ProductForm({
           name="brandId"
           value={brandId}
           onChange={(e) => setBrandId(e.target.value)}
+          required
           className="h-11 rounded-xl border border-border bg-card px-3"
         >
-          <option value="">Marque (optionnel)</option>
+          <option value="">Marque *</option>
           {brands.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}

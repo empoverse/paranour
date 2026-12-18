@@ -39,6 +39,15 @@ async function main() {
     create: { name: "Huiles visage", slug: "huiles-visage", level: 3, parentId: visage.id },
   });
 
+  const brand =
+    (await prisma.brand.findFirst({ where: { name: "paranour" } })) ||
+    (await prisma.brand.create({
+      data: {
+        name: "paranour",
+        image: "/images/logo/logo.png",
+      },
+    }));
+
   const existing = await prisma.product.findUnique({ where: { slug: "huile-dargan-vierge" } });
   if (!existing) {
     await prisma.product.create({
@@ -53,6 +62,7 @@ async function main() {
         isNew: true,
         isPublished: true,
         categoryId: huiles.id,
+        brandId: brand.id,
         image:
           "https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=1200&q=80",
         images: {

@@ -46,15 +46,22 @@ export async function saveProduct(formData: FormData) {
   const price = Number(formData.get("price"));
   const discount = Number(formData.get("discount") || 0);
   const stock = Number(formData.get("stock"));
-  const categoryId = String(formData.get("categoryId") || "");
-  const brandId = String(formData.get("brandId") || "") || null;
+  const categoryId = String(formData.get("categoryId") || "").trim();
+  const brandId = String(formData.get("brandId") || "").trim();
   const sku = String(formData.get("sku") || "") || null;
   const isNew = formData.get("isNew") === "on";
   const isPublished = formData.get("isPublished") === "on";
   const hashtagIds = readHashtagIds(formData);
 
-  if (!name || !description || !categoryId || Number.isNaN(price) || Number.isNaN(stock)) {
-    throw new Error("Champs produit incomplets");
+  if (
+    !name ||
+    !description ||
+    !categoryId ||
+    !brandId ||
+    Number.isNaN(price) ||
+    Number.isNaN(stock)
+  ) {
+    throw new Error("Champs produit incomplets — catégorie et marque obligatoires");
   }
 
   const category = await prisma.category.findUnique({
@@ -62,6 +69,11 @@ export async function saveProduct(formData: FormData) {
   });
   if (!category) {
     throw new Error("Catégorie introuvable");
+  }
+
+  const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+  if (!brand) {
+    throw new Error("Marque introuvable");
   }
 
   const files = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
