@@ -5,7 +5,13 @@ import { Pencil } from "lucide-react";
 import { formatDh } from "@/lib/money";
 import { ORDER_STATUS_LABEL, PAYMENT_LABEL } from "@/lib/constants";
 import { deleteOrder } from "@/lib/actions/admin";
-import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
+import {
+  StudioGrid,
+  StudioToolbar,
+  StudioCell,
+  StudioRowCheck,
+  studioRowClass,
+} from "@/components/studio/admin-grid";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import {
@@ -13,12 +19,7 @@ import {
   type OrderFormValue,
   type OrderProductOption,
 } from "@/components/studio/order-form";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  runBulkDelete,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar, runBulkDelete } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
@@ -29,7 +30,7 @@ type OrderRow = OrderFormValue & {
   products: (OrderFormValue["products"][number] & { id: string })[];
 };
 
-export function OrdersTable({
+export function AdminOrdersGrid({
   orders,
   products,
 }: {
@@ -58,7 +59,7 @@ export function OrdersTable({
 
   return (
     <div>
-      <TableToolbar
+      <StudioToolbar
         title="Commandes"
         count={table.allTotal}
         addLabel="Nouvelle"
@@ -97,7 +98,7 @@ export function OrdersTable({
         title="Supprimer les commandes ?"
         onDelete={(ids) => runBulkDelete(ids, deleteOrder)}
       />
-      <DataTable
+      <StudioGrid
         columns={["Client", "Ville", "Total", "Paiement", "Statut", ""]}
         empty="Aucune commande."
         selection={{ state: selection.pageState, onTogglePage: selection.togglePage }}
@@ -105,30 +106,30 @@ export function OrdersTable({
         {table.rows.map((o) => {
           const selected = selection.isSelected(o.id);
           return (
-            <tr key={o.id} className={selectableRowClass(selected)}>
-              <Td className="w-12 px-3">
-                <RowCheckbox
+            <tr key={o.id} className={studioRowClass(selected)}>
+              <StudioCell className="w-12 px-3">
+                <StudioRowCheck
                   checked={selected}
                   onChange={() => selection.toggle(o.id)}
                   label={`Sélectionner ${o.shipping.fullName}`}
                 />
-              </Td>
-              <Td>
+              </StudioCell>
+              <StudioCell>
                 <p className="font-medium">{o.shipping.fullName}</p>
                 <p className="text-[11px] text-muted-foreground">{o.shipping.telephone}</p>
-              </Td>
-              <Td>{o.shipping.city}</Td>
-              <Td>
+              </StudioCell>
+              <StudioCell>{o.shipping.city}</StudioCell>
+              <StudioCell>
                 {formatDh(o.total)}
                 <span className="ml-1 text-[11px] text-muted-foreground">{o.products.length} art.</span>
-              </Td>
-              <Td>{PAYMENT_LABEL[o.paymentMethod] ?? o.paymentMethod}</Td>
-              <Td>
+              </StudioCell>
+              <StudioCell>{PAYMENT_LABEL[o.paymentMethod] ?? o.paymentMethod}</StudioCell>
+              <StudioCell>
                 <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
                   {ORDER_STATUS_LABEL[o.status] ?? o.status}
                 </span>
-              </Td>
-              <Td>
+              </StudioCell>
+              <StudioCell>
                 <RowActionsMenu
                   items={[
                     { type: "link", label: "Voir", href: `/admin/orders/${o.id}` },
@@ -153,11 +154,11 @@ export function OrdersTable({
                     },
                   ]}
                 />
-              </Td>
+              </StudioCell>
             </tr>
           );
         })}
-      </DataTable>
+      </StudioGrid>
       <TablePagination
         page={table.page}
         pageCount={table.pageCount}

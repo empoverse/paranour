@@ -1,4 +1,9 @@
+import "server-only";
 import { del, put } from "@vercel/blob";
+import {
+  optimizeImageToWebp,
+  shouldSkipServerOptimize,
+} from "@/lib/image-optimize.server";
 
 const ALLOWED = new Set([
   "image/jpeg",
@@ -16,11 +21,25 @@ export async function uploadPublicImage(file: File, folder: string) {
     throw new Error("Image trop lourde (max 8 Mo)");
   }
 
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const pathname = `${folder}/${crypto.randomUUID()}.${ext}`;
-  const blob = await put(pathname, file, {
+  const raw = Buffer.from(await file.arrayBuffer());
+
+  if (shouldSkipServerOptimize(file.type)) {
+    const ext = file.name.split(".").pop()?.toLowerCase() || "gif";
+    const pathname = `${folder}/${crypto.randomUUID()}.${ext}`;
+    const blob = await put(pathname, raw, {
+      access: "public",
+      addRandomSuffix: false,
+      contentType: file.type,
+    });
+    return blob.url;
+  }
+
+  const optimized = await optimizeImageToWebp(raw);
+  const pathname = `${folder}/${crypto.randomUUID()}.${optimized.ext}`;
+  const blob = await put(pathname, optimized.buffer, {
     access: "public",
     addRandomSuffix: false,
+    contentType: optimized.contentType,
   });
   return blob.url;
 }

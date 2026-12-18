@@ -44,7 +44,7 @@ export async function placeOrder(
   try {
     const order = await prisma.$transaction(async (tx) => {
       const products = await tx.product.findMany({
-        where: { id: { in: lines.map((l) => l.id) }, isPublished: true },
+        where: { id: { in: lines.map((l) => l.id) }, isPublished: true, deletedAt: null },
       });
       if (products.length !== lines.length) {
         throw new Error("Un produit n'est plus disponible.");

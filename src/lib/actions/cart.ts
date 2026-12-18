@@ -13,8 +13,8 @@ async function mutateCart(fn: (items: CartLine[]) => CartLine[]) {
 }
 
 export async function addToCart(productId: string, qty = 1) {
-  const product = await getPrisma().product.findUnique({
-    where: { id: productId },
+  const product = await getPrisma().product.findFirst({
+    where: { id: productId, deletedAt: null },
     select: { id: true, stock: true, isPublished: true },
   });
   if (!product?.isPublished) throw new Error("Produit indisponible");

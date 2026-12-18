@@ -11,7 +11,7 @@ export default async function CartPage() {
   const lines = await readCart();
   const products = lines.length
     ? await getPrisma().product.findMany({
-        where: { id: { in: lines.map((l) => l.id) } },
+        where: { id: { in: lines.map((l) => l.id) }, deletedAt: null },
         include: { images: true },
       })
     : [];

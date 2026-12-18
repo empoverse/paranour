@@ -4,16 +4,17 @@ import { useCallback, useMemo, useState } from "react";
 import { Briefcase, Pencil, Shield, UserRound } from "lucide-react";
 import { deleteUser } from "@/lib/actions/admin";
 import { ADMIN_PERMISSIONS, isStudioRole, ROLE_LABEL } from "@/lib/permissions";
-import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
+import {
+  DataTable,
+  TableToolbar,
+  Td,
+  TableRowCheckbox,
+  selectableRowClass,
+} from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { UserForm, type UserFormValue } from "@/components/studio/user-form";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  runBulkDelete,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar, runBulkDelete } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
@@ -133,7 +134,7 @@ export function UsersTable({
             <tr key={u.id} className={selectableRowClass(selected)}>
               <Td className="w-12 px-3">
                 {!isSelf ? (
-                  <RowCheckbox
+                  <TableRowCheckbox
                     checked={selected}
                     onChange={() => selection.toggle(u.id)}
                     label={`Sélectionner ${u.email}`}

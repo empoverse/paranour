@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+
+function clearBodyLock() {
+  if (typeof document === "undefined") return;
+  document.body.style.pointerEvents = "";
+  document.body.style.overflow = "";
+  document.body.removeAttribute("data-scroll-locked");
+}
 
 export function ConfirmDialog({
   open,
@@ -31,17 +39,43 @@ export function ConfirmDialog({
   loading?: boolean;
   onConfirm: () => void | Promise<void>;
 }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+
+  useEffect(() => {
+    if (open) return;
+    const id = window.setTimeout(clearBodyLock, 320);
+    return () => window.clearTimeout(id);
+  }, [open]);
+
+  if (!ready) return null;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="dark">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) window.setTimeout(clearBodyLock, 320);
+      }}
+    >
+      <DialogContent
+        className="dark"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          clearBodyLock();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="display text-2xl font-normal">{title}</DialogTitle>
-          <DialogDescription asChild>
-            <div>{description}</div>
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={loading} onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => onOpenChange(false)}
+          >
             {cancelLabel}
           </Button>
           <Button

@@ -1,7 +1,9 @@
 import { removeWhiteBackgroundBrowser } from "@/lib/remove-white-bg";
 
-const MAX_EDGE = 1600;
-const QUALITY = 0.82;
+/** Longest edge — enough for product/hero, avoids huge uploads */
+const MAX_EDGE = 2000;
+/** High visual quality WebP (0–1). Prefer size savings over JPEG/PNG, not aggressive crush. */
+const WEBP_QUALITY = 0.92;
 
 function loadImage(file: File) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -19,6 +21,22 @@ function loadImage(file: File) {
   });
 }
 
+function canvasToWebp(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), "image/webp", WEBP_QUALITY);
+  });
+}
+
+function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), "image/png");
+  });
+}
+
+/**
+ * Resize + encode to WebP (keeps alpha when present).
+ * GIF / SVG are left untouched.
+ */
 export async function optimizeImageFile(
   file: File,
   options?: { removeWhiteBg?: boolean }
@@ -42,28 +60,16 @@ export async function optimizeImageFile(
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return working;
+
   ctx.clearRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
 
-  const hasAlpha = options?.removeWhiteBg || working.type === "image/png";
-  const blob = await new Promise<Blob | null>((resolve) => {
-    if (hasAlpha) {
-      canvas.toBlob((b) => resolve(b), "image/png");
-      return;
-    }
-    canvas.toBlob((b) => resolve(b), "image/webp", QUALITY);
-  });
-
-  const out =
-    blob ||
-    (await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), hasAlpha ? "image/png" : "image/jpeg", QUALITY);
-    }));
-
+  let out = await canvasToWebp(canvas);
+  // Rare browsers without WebP encode → PNG fallback (still lossless-ish for cutouts)
+  if (!out) out = await canvasToPng(canvas);
   if (!out) return working;
-  if (!options?.removeWhiteBg && out.size >= working.size && scale === 1) return working;
 
-  const ext = out.type === "image/png" ? "png" : out.type === "image/webp" ? "webp" : "jpg";
+  const ext = out.type === "image/webp" ? "webp" : "png";
   const base = working.name.replace(/\.[^.]+$/, "") || "image";
   return new File([out], `${base}.${ext}`, { type: out.type, lastModified: Date.now() });
 }

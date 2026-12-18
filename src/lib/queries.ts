@@ -19,7 +19,7 @@ export const getPublishedProducts = cache(async () => {
   return unstable_cache(
     async () =>
       getPrisma().product.findMany({
-        where: { isPublished: true },
+        where: { isPublished: true, deletedAt: null },
         include: productCardInclude,
         orderBy: { createdAt: "desc" },
         take: 120,
@@ -32,8 +32,8 @@ export const getPublishedProducts = cache(async () => {
 export const getProductBySlug = cache(async (slug: string) => {
   return unstable_cache(
     async () =>
-      getPrisma().product.findUnique({
-        where: { slug },
+      getPrisma().product.findFirst({
+        where: { slug, deletedAt: null },
         include: productDetailInclude,
       }),
     ["product", slug],
@@ -59,13 +59,13 @@ export const getHomeData = cache(async () => {
       const prisma = getPrisma();
       const [newest, discounted, categories, banners, services] = await Promise.all([
         prisma.product.findMany({
-          where: { isPublished: true },
+          where: { isPublished: true, deletedAt: null },
           include: productCardInclude,
           orderBy: { createdAt: "desc" },
           take: 8,
         }),
         prisma.product.findMany({
-          where: { isPublished: true, discount: { gt: 0 } },
+          where: { isPublished: true, deletedAt: null, discount: { gt: 0 } },
           include: productCardInclude,
           orderBy: { discount: "desc" },
           take: 8,
@@ -124,6 +124,7 @@ export async function searchProducts(q: string, category?: string) {
       return prisma.product.findMany({
         where: {
           isPublished: true,
+          deletedAt: null,
           AND: [
             query
               ? {
@@ -163,7 +164,7 @@ export const getServices = cache(async () => {
 export async function getAdminStats() {
   const prisma = getPrisma();
   const [products, orders, pending, reservations] = await Promise.all([
-    prisma.product.count(),
+    prisma.product.count({ where: { deletedAt: null } }),
     prisma.order.count(),
     prisma.order.count({ where: { status: "pending" } }),
     prisma.reservation.count({ where: { validated: false } }),

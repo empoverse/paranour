@@ -209,11 +209,13 @@ model Product {
   brandId      String?
   rating       Float          @default(0)
   properties   Json?
+  /// Soft-delete when order history blocks hard delete (OrderProduct FK).
+  deletedAt    DateTime?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   orders       OrderProduct[]
-  brand        Brand?         @relation(fields: [brandId], references: [id])
-  category     Category       @relation(fields: [categoryId], references: [id])
+  brand        Brand?         @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  category     Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   images       ProductImage[]
   reviews      Review[]
   hashtags     Hashtag[]      @relation("ProductHashtags")
@@ -224,6 +226,7 @@ model Product {
 
   @@index([categoryId])
   @@index([isPublished, createdAt])
+  @@index([deletedAt])
 }
 
 model ProductImage {

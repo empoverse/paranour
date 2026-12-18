@@ -38,7 +38,7 @@ export type RowActionItem =
   | { type: "separator" };
 
 const triggerClass =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-input bg-background px-2.5 text-xs shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring";
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-input bg-background px-2.5 text-xs shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-60";
 
 export function RowActionsMenu({
   items,
@@ -61,7 +61,7 @@ export function RowActionsMenu({
     setMounted(true);
   }, []);
 
-  // Radix dropdown only after mount — identical placeholder on SSR + first paint
+  // Same button markup on server + first client paint (orders-table pattern)
   if (!mounted) {
     return (
       <button type="button" className={triggerClass} aria-label={label} disabled>
@@ -74,9 +74,11 @@ export function RowActionsMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger className={triggerClass} aria-label={label}>
-          <MoreHorizontal className="h-4 w-4" />
-          <span className="hidden sm:inline">{label}</span>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className={triggerClass} aria-label={label}>
+            <MoreHorizontal className="h-4 w-4" />
+            <span className="hidden sm:inline">{label}</span>
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={align} className="w-44">
           {items.map((item, index) => {

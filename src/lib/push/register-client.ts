@@ -9,10 +9,24 @@ function urlBase64ToUint8Array(base64String: string) {
   return output;
 }
 
+function isLocalDevHost() {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+
 export async function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
     return null;
   }
+
+  // Never register SW in local/dev. Do NOT unregister here during React
+  // mount — that races webpack chunk loads and loops as options.factory
+  // undefined. Root layout clears leftover SW before hydration instead.
+  if (process.env.NODE_ENV === "development" || isLocalDevHost()) {
+    return null;
+  }
+
   try {
     const reg = await navigator.serviceWorker.register("/sw.js", {
       scope: "/",

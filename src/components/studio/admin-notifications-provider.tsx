@@ -119,23 +119,64 @@ export function AdminNotificationsProvider({ children }: { children: React.React
   }, []);
 
   useEffect(() => {
-    void ensureServiceWorker();
-    if (typeof window !== "undefined" && "Notification" in window) {
-      const granted = Notification.permission === "granted";
-      setPushEnabled(granted);
-      if (granted) {
-        void subscribeDevicePush("admin").then((r) => {
-          setPushEnabled(r.ok || granted);
-        });
+    let cancelled = false;
+    let startId: number | null = null;
+    let idleId: number | null = null;
+
+    // Defer push/fetch/SSE until after RSC Lazy hydration. Hitting
+    // /api/admin/notifications* during first paint compiles those routes in
+    // `next dev`, HMR-invalidates the page chunk, and webpack loops on
+    // options.factory undefined → NotFoundErrorBoundary recreate forever.
+    const boot = () => {
+      if (cancelled) return;
+      const host = window.location.hostname;
+      const localDev =
+        process.env.NODE_ENV === "development" ||
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "[::1]";
+
+      if (!localDev) {
+        void ensureServiceWorker();
+        if ("Notification" in window) {
+          const granted = Notification.permission === "granted";
+          setPushEnabled(granted);
+          if (granted) {
+            void subscribeDevicePush("admin").then((r) => {
+              if (!cancelled) setPushEnabled(r.ok || granted);
+            });
+          }
+        }
       }
+      void load();
+    };
+
+    const afterIdle = () => {
+      const delay = process.env.NODE_ENV === "development" ? 900 : 0;
+      startId = window.setTimeout(boot, delay);
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(afterIdle, { timeout: 2500 });
+    } else {
+      startId = window.setTimeout(afterIdle, 300);
     }
-    void load();
+
+    return () => {
+      cancelled = true;
+      if (idleId != null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (startId != null) window.clearTimeout(startId);
+    };
   }, [load]);
 
   useEffect(() => {
     let es: EventSource | null = null;
     let pollId: number | null = null;
     let retryId: number | null = null;
+    let startId: number | null = null;
+    let idleId: number | null = null;
     let stopped = false;
     let attempt = 0;
 
@@ -189,13 +230,26 @@ export function AdminNotificationsProvider({ children }: { children: React.React
       };
     };
 
-    connect();
+    const afterIdle = () => {
+      const delay = process.env.NODE_ENV === "development" ? 900 : 0;
+      startId = window.setTimeout(connect, delay);
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(afterIdle, { timeout: 2500 });
+    } else {
+      startId = window.setTimeout(afterIdle, 300);
+    }
 
     return () => {
       stopped = true;
       es?.close();
       stopPoll();
       if (retryId != null) window.clearTimeout(retryId);
+      if (idleId != null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (startId != null) window.clearTimeout(startId);
     };
   }, [ingest, load]);
 

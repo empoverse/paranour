@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { deleteCategory, saveCategory } from "@/lib/actions/admin";
-import { DataTable, Td } from "@/components/studio/data-table";
+import {
+  DataTable,
+  Td,
+  TableRowCheckbox,
+  selectableRowClass,
+} from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  runBulkDelete,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar, runBulkDelete } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { useRowSelection } from "@/hooks/use-row-selection";
@@ -225,7 +225,7 @@ export function CategoriesTable({ categories }: { categories: Category[] }) {
           return (
             <tr key={c.id} className={selectableRowClass(selected)}>
               <Td className="w-12 px-3">
-                <RowCheckbox
+                <TableRowCheckbox
                   checked={selected}
                   onChange={() => selection.toggle(c.id)}
                   label={`Sélectionner ${c.name}`}

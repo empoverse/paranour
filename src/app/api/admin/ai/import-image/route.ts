@@ -3,7 +3,10 @@ import { getToken } from "next-auth/jwt";
 import { put } from "@vercel/blob";
 import { fetchRemoteImage } from "@/lib/remote-image";
 import { removeWhiteBackgroundServer } from "@/lib/remove-white-bg.server";
+import { optimizeImageToWebp } from "@/lib/image-optimize.server";
 import { isStudioRole } from "@/lib/permissions";
+
+export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
@@ -23,29 +26,26 @@ export async function POST(req: NextRequest) {
 
   try {
     const file = await fetchRemoteImage(imageUrl, body.sourceUrl);
-    const removeBg = body.removeWhiteBg !== false;
-    let uploadBody: Buffer | File = file;
-    let contentType = file.type || "image/jpeg";
-    let ext = contentType.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+    // Opt-in only — never strip white background unless the client asks.
+    const removeBg = body.removeWhiteBg === true;
+    const input = Buffer.from(await file.arrayBuffer());
 
-    if (removeBg) {
-      const input = Buffer.from(await file.arrayBuffer());
-      uploadBody = await removeWhiteBackgroundServer(input);
-      contentType = "image/png";
-      ext = "png";
-    }
+    const uploadBody = removeBg
+      ? await removeWhiteBackgroundServer(input)
+      : (await optimizeImageToWebp(input)).buffer;
 
-    const pathname = `products/web/${crypto.randomUUID()}.${ext}`;
+    const pathname = `products/web/${crypto.randomUUID()}.webp`;
     const blob = await put(pathname, uploadBody, {
       access: "public",
       addRandomSuffix: false,
-      contentType,
+      contentType: "image/webp",
     });
 
     return NextResponse.json({
       url: blob.url,
       sourceUrl: body.sourceUrl || null,
       removedWhiteBg: removeBg,
+      format: "webp",
     });
   } catch (error) {
     return NextResponse.json(

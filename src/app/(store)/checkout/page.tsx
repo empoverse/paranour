@@ -11,7 +11,7 @@ export default async function CheckoutPage() {
   const lines = await readCart();
   if (!lines.length) redirect("/cart");
   const products = await getPrisma().product.findMany({
-    where: { id: { in: lines.map((l) => l.id) } },
+    where: { id: { in: lines.map((l) => l.id) }, deletedAt: null },
   });
   const subtotal = lines.reduce((sum, line) => {
     const p = products.find((x) => x.id === line.id);

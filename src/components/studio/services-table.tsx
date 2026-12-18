@@ -7,14 +7,16 @@ import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { formatDh } from "@/lib/money";
 import { deleteService, saveService, validateReservation } from "@/lib/actions/admin";
-import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
+import {
+  DataTable,
+  TableToolbar,
+  Td,
+  TableRowCheckbox,
+  selectableRowClass,
+} from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { ImageInput, type ExistingImage } from "@/components/studio/image-input";
 import { Button } from "@/components/ui/button";
@@ -127,7 +129,7 @@ export function ServicesTable({
             return (
               <tr key={s.id} className={selectableRowClass(selected)}>
                 <Td className="w-12 px-3">
-                  <RowCheckbox
+                  <TableRowCheckbox
                     checked={selected}
                     onChange={() => serviceSelection.toggle(s.id)}
                     label={`Sélectionner ${s.title}`}
@@ -262,7 +264,7 @@ export function ServicesTable({
             return (
               <tr key={r.id} className={selectableRowClass(selected)}>
                 <Td className="w-12 px-3">
-                  <RowCheckbox
+                  <TableRowCheckbox
                     checked={selected}
                     onChange={() => reservationSelection.toggle(r.id)}
                     label={`Sélectionner ${r.fullName}`}

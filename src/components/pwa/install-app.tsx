@@ -13,6 +13,7 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const DISMISS_KEY = "paranour-pwa-dismissed";
+const IS_PROD = process.env.NODE_ENV === "production";
 
 function isStandalone() {
   if (typeof window === "undefined") return false;
@@ -38,10 +39,14 @@ export function InstallApp() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!IS_PROD) return;
     void ensureServiceWorker();
   }, []);
 
   useEffect(() => {
+    // Dev: skip entirely — preventDefault without prompt() spams the console
+    // and PWA install is irrelevant while debugging.
+    if (!IS_PROD) return;
     if (typeof window === "undefined") return;
     if (isStandalone()) return;
     if (localStorage.getItem(DISMISS_KEY) === "1") return;
@@ -93,8 +98,7 @@ export function InstallApp() {
     }
   }
 
-  // Avoid calling browser-only helpers during SSR / first paint
-  if (!open) return null;
+  if (!IS_PROD || !open) return null;
 
   return (
     <div

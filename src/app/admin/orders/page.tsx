@@ -1,5 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
-import { OrdersTable } from "@/components/studio/orders-table";
+import { AdminOrdersGrid } from "@/components/studio/admin-orders-grid";
 
 export const metadata = { title: "Commandes" };
 
@@ -11,6 +11,7 @@ export default async function AdminOrders() {
       include: { shipping: true, products: true },
     }),
     prisma.product.findMany({
+      where: { deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -23,10 +24,10 @@ export default async function AdminOrders() {
   ]);
 
   return (
-    <OrdersTable
+    <AdminOrdersGrid
       orders={orders.map((o) => ({
         id: o.id,
-        total: o.total,
+        total: Number(o.total),
         status: o.status,
         paymentMethod: o.paymentMethod,
         notes: o.notes,
@@ -44,10 +45,16 @@ export default async function AdminOrders() {
           productId: p.productId,
           quantity: p.quantity,
           name: p.name,
-          unitPrice: p.unitPrice,
+          unitPrice: Number(p.unitPrice),
         })),
       }))}
-      products={products}
+      products={products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: Number(p.price),
+        discount: p.discount == null ? null : Number(p.discount),
+        stock: p.stock,
+      }))}
     />
   );
 }

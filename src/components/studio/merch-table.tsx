@@ -4,17 +4,18 @@ import { useCallback, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
-import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
+import {
+  DataTable,
+  TableToolbar,
+  Td,
+  TableRowCheckbox,
+  selectableRowClass,
+} from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { MerchForm, type MerchItem } from "@/components/studio/merch-form";
 import { type HashtagOption } from "@/components/studio/hashtag-picker";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  runBulkDelete,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar, runBulkDelete } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
@@ -111,7 +112,7 @@ export function MerchTable({
           return (
             <tr key={row.id} className={selectableRowClass(selected)}>
               <Td className="w-12 px-3">
-                <RowCheckbox
+                <TableRowCheckbox
                   checked={selected}
                   onChange={() => selection.toggle(row.id)}
                   label={`Sélectionner ${row.title}`}

@@ -166,14 +166,52 @@ export async function saveProduct(formData: FormData) {
   revalidateStorefront();
 }
 
-export async function deleteProduct(id: string) {
+export type DeleteProductResult = {
+  id: string;
+  name: string;
+  mode: "deleted" | "archived";
+};
+
+/**
+ * Hard-deletes when no order lines reference the product.
+ * Otherwise soft-deletes (deletedAt) so it leaves admin/shop lists but
+ * OrderProduct history keeps a valid FK.
+ */
+export async function deleteProduct(id: string): Promise<DeleteProductResult | null> {
   await requireAdmin();
-  const product = await getPrisma().product.findUnique({
-    where: { id },
-    include: { images: true },
+  const prisma = getPrisma();
+  const product = await prisma.product.findFirst({
+    where: { id, deletedAt: null },
+    include: { images: true, _count: { select: { orders: true } } },
   });
-  if (!product) return;
-  await getPrisma().product.delete({ where: { id } });
+  if (!product) return null;
+
+  if (product._count.orders > 0) {
+    const stamp = Date.now().toString(36);
+    await prisma.product.update({
+      where: { id },
+      data: {
+        deletedAt: new Date(),
+        isPublished: false,
+        stock: 0,
+        // Free unique name/slug so a replacement can be created.
+        name: `${product.name} «supprimé-${stamp}»`,
+        slug: `${product.slug}-del-${stamp}`,
+      },
+    });
+    await notifyAdmins({
+      type: "sensitive",
+      title: "Produit retiré",
+      body: `${product.name} était lié à des commandes — retiré de la liste (historique conservé)`,
+      href: "/admin/products",
+      meta: { productId: id, archived: true },
+    });
+    revalidatePath("/admin/products");
+    revalidateStorefront();
+    return { id, name: product.name, mode: "archived" };
+  }
+
+  await prisma.product.delete({ where: { id } });
   await Promise.all([
     ...product.images.map((img) => deleteBlob(img.url)),
     product.image ? deleteBlob(product.image) : Promise.resolve(),
@@ -187,6 +225,7 @@ export async function deleteProduct(id: string) {
   });
   revalidatePath("/admin/products");
   revalidateStorefront();
+  return { id, name: product.name, mode: "deleted" };
 }
 
 export async function updateOrderStatus(orderId: string, status: OrderStatus) {
@@ -256,7 +295,7 @@ export async function saveOrder(formData: FormData) {
   const lines = parseOrderLines(formData);
   const productIds = Array.from(new Set(lines.map((l) => l.productId)));
   const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
+    where: { id: { in: productIds }, deletedAt: null },
   });
   if (products.length !== productIds.length) {
     throw new Error("Un produit est introuvable");
@@ -408,9 +447,15 @@ export async function saveCategory(formData: FormData) {
 export async function deleteCategory(id: string) {
   await requireAdmin();
   const kids = await getPrisma().category.count({ where: { parentId: id } });
-  if (kids > 0) throw new Error("Supprimez d’abord les sous-rayons");
+  if (kids > 0) {
+    throw new Error("Supprimez d’abord les sous-rayons");
+  }
   const products = await getPrisma().product.count({ where: { categoryId: id } });
-  if (products > 0) throw new Error("Des produits utilisent ce rayon");
+  if (products > 0) {
+    throw new Error(
+      `Impossible : ${products} produit${products > 1 ? "s" : ""} lié${products > 1 ? "s" : ""} à ce rayon`
+    );
+  }
   await getPrisma().category.delete({ where: { id } });
   revalidatePath("/admin/categories");
   revalidateStorefront();
@@ -472,7 +517,12 @@ export async function deleteBrand(id: string) {
   await requireAdmin();
   const brand = await getPrisma().brand.findUnique({ where: { id } });
   if (!brand) return;
-  await getPrisma().product.updateMany({ where: { brandId: id }, data: { brandId: null } });
+  const products = await getPrisma().product.count({ where: { brandId: id } });
+  if (products > 0) {
+    throw new Error(
+      `Impossible : ${products} produit${products > 1 ? "s" : ""} lié${products > 1 ? "s" : ""} à cette marque`
+    );
+  }
   await getPrisma().brand.delete({ where: { id } });
   if (brand.image) await deleteBlob(brand.image);
   revalidateMerch("/admin/brands");

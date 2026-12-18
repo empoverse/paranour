@@ -3,16 +3,17 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { deleteHashtag } from "@/lib/actions/admin";
-import { DataTable, TableToolbar, Td } from "@/components/studio/data-table";
+import {
+  DataTable,
+  TableToolbar,
+  Td,
+  TableRowCheckbox,
+  selectableRowClass,
+} from "@/components/studio/data-table";
 import { TableControls, TablePagination } from "@/components/studio/table-controls";
 import { StudioModal } from "@/components/studio/studio-modal";
 import { HashtagForm, type HashtagFormValue } from "@/components/studio/hashtag-form";
-import {
-  BulkDeleteBar,
-  RowCheckbox,
-  runBulkDelete,
-  selectableRowClass,
-} from "@/components/studio/selection";
+import { BulkDeleteBar, runBulkDelete } from "@/components/studio/selection";
 import { RowActionsMenu } from "@/components/studio/row-actions-menu";
 import { useRowSelection } from "@/hooks/use-row-selection";
 import { normalizeSearch, useTableQuery } from "@/hooks/use-table-query";
@@ -87,7 +88,7 @@ export function HashtagsTable({ hashtags }: { hashtags: Row[] }) {
           return (
             <tr key={tag.id} className={selectableRowClass(selected)}>
               <Td className="w-12 px-3">
-                <RowCheckbox
+                <TableRowCheckbox
                   checked={selected}
                   onChange={() => selection.toggle(tag.id)}
                   label={`Sélectionner #${tag.name}`}

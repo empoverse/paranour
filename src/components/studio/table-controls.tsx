@@ -1,15 +1,111 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { useState } from "react";
+import { Columns3, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { TableFilterOption } from "@/hooks/use-table-query";
+
+export type ColumnToggleOption = {
+  id: string;
+  label: string;
+  /** When true, the column stays visible and cannot be unchecked. */
+  locked?: boolean;
+};
+
+export function ColumnVisibilityMenu({
+  columns,
+  visible,
+  onChange,
+  onReset,
+}: {
+  columns: ColumnToggleOption[];
+  visible: Record<string, boolean>;
+  onChange: (id: string, next: boolean) => void;
+  onReset?: () => void;
+}) {
+  const hiddenCount = columns.filter((c) => !c.locked && visible[c.id] === false).length;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 shrink-0 rounded-xl border-border bg-card px-3"
+        >
+          <Columns3 className="h-4 w-4" />
+          Colonnes
+          {hiddenCount > 0 ? (
+            <span className="rounded-full bg-secondary px-1.5 text-[10px] tabular-nums">
+              −{hiddenCount}
+            </span>
+          ) : null}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>Afficher les colonnes</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {columns.map((col) => {
+          const checked = col.locked || visible[col.id] !== false;
+          return (
+            <DropdownMenuItem
+              key={col.id}
+              disabled={col.locked}
+              onSelect={(e) => {
+                e.preventDefault();
+                if (col.locked) return;
+                onChange(col.id, !checked);
+              }}
+              className="gap-2.5"
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                readOnly
+                tabIndex={-1}
+                className="pointer-events-none"
+                aria-hidden
+              />
+              <span className="flex-1">{col.label}</span>
+            </DropdownMenuItem>
+          );
+        })}
+        {onReset ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                onReset();
+              }}
+            >
+              Tout afficher
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export function TableControls({
   search,
   onSearch,
   searchPlaceholder = "Rechercher…",
   filters,
+  advanced,
+  advancedActiveCount = 0,
+  onResetAll,
+  columns,
   total,
   allTotal,
   className,
@@ -24,11 +120,22 @@ export function TableControls({
     options: TableFilterOption[];
     onChange: (value: string) => void;
   }[];
+  /** Extra filter controls (ranges, brand, etc.) shown in a collapsible panel. */
+  advanced?: React.ReactNode;
+  advancedActiveCount?: number;
+  onResetAll?: () => void;
+  columns?: {
+    options: ColumnToggleOption[];
+    visible: Record<string, boolean>;
+    onChange: (id: string, next: boolean) => void;
+    onReset?: () => void;
+  };
   total: number;
   allTotal: number;
   className?: string;
 }) {
-  const activeFilters = (filters || []).filter((f) => f.value).length;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const activeFilters = (filters || []).filter((f) => f.value).length + advancedActiveCount;
   const hasQuery = Boolean(search.trim()) || activeFilters > 0;
 
   return (
@@ -69,7 +176,39 @@ export function TableControls({
             ))}
           </select>
         ))}
+        {advanced ? (
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(
+              "h-11 shrink-0 rounded-xl border-border bg-card px-3",
+              advancedOpen && "border-primary/40 bg-secondary"
+            )}
+            onClick={() => setAdvancedOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Avancé
+            {advancedActiveCount > 0 ? (
+              <span className="rounded-full bg-secondary px-1.5 text-[10px] tabular-nums">
+                {advancedActiveCount}
+              </span>
+            ) : null}
+          </Button>
+        ) : null}
+        {columns ? (
+          <ColumnVisibilityMenu
+            columns={columns.options}
+            visible={columns.visible}
+            onChange={columns.onChange}
+            onReset={columns.onReset}
+          />
+        ) : null}
       </div>
+      {advanced && advancedOpen ? (
+        <div className="grid gap-3 rounded-2xl border border-border bg-card/60 p-3 sm:grid-cols-2 lg:grid-cols-4">
+          {advanced}
+        </div>
+      ) : null}
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
         <p>
           {hasQuery
@@ -85,6 +224,7 @@ export function TableControls({
             onClick={() => {
               onSearch("");
               filters?.forEach((f) => f.onChange(""));
+              onResetAll?.();
             }}
           >
             Réinitialiser

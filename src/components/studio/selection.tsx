@@ -1,63 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/studio/confirm-dialog";
-import { cn } from "@/lib/utils";
-
-const checkboxClass =
-  "h-4 w-4 cursor-pointer rounded border border-muted-foreground/50 bg-background accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-export function SelectAllCheckbox({
-  state,
-  onToggle,
-  label = "Tout sélectionner sur cette page",
-}: {
-  state: "all" | "some" | "none";
-  onToggle: () => void;
-  label?: string;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === "some";
-  }, [state]);
-
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      checked={state === "all"}
-      onChange={onToggle}
-      aria-label={label}
-      className={checkboxClass}
-    />
-  );
-}
-
-export function RowCheckbox({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: () => void;
-  label?: string;
-}) {
-  return (
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={onChange}
-      aria-label={label || "Sélectionner la ligne"}
-      className={checkboxClass}
-      onClick={(e) => e.stopPropagation()}
-    />
-  );
-}
 
 export function BulkDeleteBar({
   selectedIds,
@@ -78,7 +26,6 @@ export function BulkDeleteBar({
   const [pending, start] = useTransition();
   const router = useRouter();
   const count = selectedIds.length;
-
   if (count <= 0) return null;
 
   return (
@@ -111,7 +58,9 @@ export function BulkDeleteBar({
         title={title}
         description={
           description ||
-          `${count} ${noun}${count > 1 ? "s" : ""} seront définitivement supprimé${count > 1 ? "s" : ""}.`
+          `${count} ${noun}${count > 1 ? "s" : ""} seront définitivement supprimé${
+            count > 1 ? "s" : ""
+          }.`
         }
         confirmLabel="Supprimer"
         destructive
@@ -121,13 +70,15 @@ export function BulkDeleteBar({
             try {
               await onDelete(selectedIds);
               toast.success(
-                `${count} ${noun}${count > 1 ? "s" : ""} supprimé${count > 1 ? "s" : ""}`
+                `${count} ${noun}${count > 1 ? "s" : ""} traité${count > 1 ? "s" : ""}`
               );
               onClear();
               setOpen(false);
               router.refresh();
             } catch (e) {
-              toast.error(e instanceof Error ? e.message : "Suppression impossible");
+              const msg = e instanceof Error ? e.message : "Suppression impossible";
+              toast.error(msg.length > 180 ? "Suppression partielle ou impossible" : msg);
+              router.refresh();
             }
           })
         }
@@ -136,28 +87,52 @@ export function BulkDeleteBar({
   );
 }
 
+export type BulkDeleteOutcome = {
+  ok: number;
+  failed: number;
+  archived?: number;
+  errors: string[];
+};
+
 export async function runBulkDelete(
   ids: string[],
-  deleteOne: (id: string) => Promise<void>
-) {
+  deleteOne: (id: string) => Promise<unknown>
+): Promise<BulkDeleteOutcome> {
   const errors: string[] = [];
+  let ok = 0;
+  let archived = 0;
   for (const id of ids) {
     try {
-      await deleteOne(id);
+      const result = await deleteOne(id);
+      ok += 1;
+      if (
+        result &&
+        typeof result === "object" &&
+        "mode" in result &&
+        (result as { mode?: string }).mode === "archived"
+      ) {
+        archived += 1;
+      }
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : "Erreur");
+      const msg = e instanceof Error ? e.message : "Erreur";
+      // Never surface raw Prisma / Turbopack dumps in the toast
+      const clean =
+        msg.includes("OrderProduct") || msg.includes("foreign key") || msg.includes("RESTRICT")
+          ? "Produit lié à une commande — impossible de supprimer"
+          : msg.length > 160
+            ? "Suppression impossible"
+            : msg;
+      errors.push(clean);
     }
   }
-  if (errors.length) {
-    if (errors.length === ids.length) {
-      throw new Error(errors[0] || "Suppression impossible");
-    }
+  const failed = errors.length;
+  if (failed && failed === ids.length) {
+    throw new Error(errors[0] || "Suppression impossible");
+  }
+  if (failed) {
     throw new Error(
-      `${ids.length - errors.length} OK, ${errors.length} échec${errors.length > 1 ? "s" : ""}: ${errors[0]}`
+      `${ok} OK, ${failed} échec${failed > 1 ? "s" : ""}: ${errors[0]}`
     );
   }
-}
-
-export function selectableRowClass(selected: boolean) {
-  return cn("hover:bg-secondary/30", selected && "bg-primary/5");
+  return { ok, failed: 0, archived, errors: [] };
 }

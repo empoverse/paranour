@@ -311,7 +311,7 @@ export function ImageInput({
             Google
           </a>
           <p className="text-[11px] text-muted-foreground">
-            {multiple ? `1–${maxFiles} images` : "1 image"} · compressée
+            {multiple ? `1–${maxFiles} images` : "1 image"} · WebP haute qualité
           </p>
         </div>
       </div>

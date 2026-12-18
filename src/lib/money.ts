@@ -6,10 +6,14 @@ export function unitPrice(price: number, discount?: number | null) {
 }
 
 export function formatDh(amount: number) {
-  return `${amount.toLocaleString("fr-MA", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })} ${STORE.currency}`;
+  // Fixed formatting (no locale) — avoids SSR/client number format mismatches
+  const n = Number(amount);
+  const formatted = Number.isFinite(n)
+    ? n % 1 === 0
+      ? String(n)
+      : n.toFixed(2).replace(/\.?0+$/, "")
+    : "0";
+  return `${formatted} ${STORE.currency}`;
 }
 
 export function shippingCost(subtotal: number) {

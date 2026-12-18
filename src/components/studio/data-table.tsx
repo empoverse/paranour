@@ -1,9 +1,12 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SelectAllCheckbox } from "@/components/studio/selection";
 import { cn } from "@/lib/utils";
+
+const CHECKBOX_CLASS =
+  "h-4 w-4 shrink-0 cursor-pointer rounded border border-input accent-primary";
 
 export function TableToolbar({
   title,
@@ -36,6 +39,63 @@ export function TableToolbar({
   );
 }
 
+/** Header “select page” checkbox — owned by DataTable. */
+export function TableSelectAll({
+  state,
+  onToggle,
+  label = "Tout sélectionner sur cette page",
+}: {
+  state: "all" | "some" | "none";
+  onToggle: () => void;
+  label?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === "some";
+  }, [state]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={state === "all"}
+      onChange={onToggle}
+      aria-label={label}
+      className={CHECKBOX_CLASS}
+      suppressHydrationWarning
+    />
+  );
+}
+
+/** Row checkbox — import from data-table (not selection). */
+export function TableRowCheckbox({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label?: string;
+}) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={label || "Sélectionner la ligne"}
+      className={CHECKBOX_CLASS}
+      suppressHydrationWarning
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+
+export function selectableRowClass(selected: boolean) {
+  return cn("hover:bg-secondary/30", selected && "bg-primary/5");
+}
+
 export function DataTable({
   columns,
   children,
@@ -51,17 +111,18 @@ export function DataTable({
   };
 }) {
   const rows = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
+
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             <tr>
-              {selection && (
+              {selection ? (
                 <th className="w-12 px-3 py-3 font-medium">
-                  <SelectAllCheckbox state={selection.state} onToggle={selection.onTogglePage} />
+                  <TableSelectAll state={selection.state} onToggle={selection.onTogglePage} />
                 </th>
-              )}
+              ) : null}
               {columns.map((col, i) => (
                 <th
                   key={`${col || "actions"}-${i}`}
@@ -101,8 +162,4 @@ export function Td({
       {children}
     </td>
   );
-}
-
-export function RowActions({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center justify-end gap-2">{children}</div>;
 }

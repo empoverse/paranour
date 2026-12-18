@@ -14,6 +14,7 @@ export default async function OrderDetail({ params }: { params: { id: string } }
       include: { shipping: true, products: true },
     }),
     prisma.product.findMany({
+      where: { deletedAt: null },
       select: {
         id: true,
         name: true,

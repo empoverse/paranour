@@ -1,5 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
-import { ProductsTable } from "@/components/studio/products-table";
+import { AdminProductsGrid } from "@/components/studio/admin-products-grid";
 
 export const metadata = { title: "Produits" };
 
@@ -7,6 +7,7 @@ export default async function AdminProducts() {
   const prisma = getPrisma();
   const [products, categories, brands, hashtags] = await Promise.all([
     prisma.product.findMany({
+      where: { deletedAt: null },
       include: {
         category: true,
         images: { orderBy: { id: "asc" } },
@@ -26,13 +27,33 @@ export default async function AdminProducts() {
   ]);
 
   return (
-    <ProductsTable
+    <AdminProductsGrid
       products={products.map((p) => ({
-        ...p,
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        description: p.description,
+        price: Number(p.price),
+        discount: p.discount == null ? null : Number(p.discount),
+        stock: p.stock,
+        sku: p.sku,
+        categoryId: p.categoryId,
+        brandId: p.brandId,
+        isNew: p.isNew,
+        isPublished: p.isPublished,
+        image: p.image,
+        category: { name: p.category.name },
         images: p.images.map((img) => ({ id: img.id, url: img.url })),
+        hashtags: p.hashtags.map((h) => ({ id: h.id, name: h.name })),
       }))}
-      categories={categories}
-      brands={brands}
+      categories={categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        parentId: c.parentId,
+        level: c.level,
+        children: c.children.map((ch) => ({ id: ch.id })),
+      }))}
+      brands={brands.map((b) => ({ id: b.id, name: b.name }))}
       hashtags={hashtags}
     />
   );

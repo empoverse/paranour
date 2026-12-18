@@ -6,7 +6,11 @@ export const metadata = { title: "Publications" };
 
 export default async function PublicationsPage() {
   const [products, publications, hashtags] = await Promise.all([
-    getPrisma().product.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    getPrisma().product.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     getPrisma().publication.findMany({
       orderBy: { createdAt: "desc" },
       include: {

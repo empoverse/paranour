@@ -280,7 +280,6 @@ export function ProductForm({
           existing={existing}
           required
           searchQuery={name}
-          removeWhiteBg
         />
       </div>
 
