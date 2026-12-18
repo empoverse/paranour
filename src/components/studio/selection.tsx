@@ -17,7 +17,7 @@ export function BulkDeleteBar({
 }: {
   selectedIds: string[];
   onClear: () => void;
-  onDelete: (ids: string[]) => Promise<void>;
+  onDelete: (ids: string[]) => Promise<unknown>;
   title?: string;
   description?: string;
   noun?: string;

@@ -120,7 +120,7 @@ export function AdminProductsGrid({
       setVisible((prev) => {
         const next = { ...prev };
         for (const col of PRODUCT_COLUMNS) {
-          if (col.locked) {
+          if ("locked" in col && col.locked) {
             next[col.id] = true;
             continue;
           }
@@ -136,7 +136,7 @@ export function AdminProductsGrid({
   const setColumnVisible = useCallback((id: string, next: boolean) => {
     setVisible((prev) => {
       const col = PRODUCT_COLUMNS.find((c) => c.id === id);
-      if (!col || col.locked) return prev;
+      if (!col || ("locked" in col && col.locked)) return prev;
       const updated = { ...prev, [id as ColId]: next };
       try {
         window.localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify(updated));
